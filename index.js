@@ -1,10 +1,13 @@
-// Ghostpen v0.10.0 - SillyTavern 대필 확장 (버전을 올릴 때 이 주석과 아래 VERSION 두 곳을 같이 고칠 것)
+// Ghostpen v0.10.1 - SillyTavern 대필 확장 (버전을 올릴 때 이 주석과 아래 VERSION 두 곳을 같이 고칠 것)
 // v0.10.0 변경: ① 설정에 '대필 규칙' 섹션 추가 (금지어·상시 요청 목록 + 문장 부호를 추가 설정에서 옮김, 대필 3개 시점에만 적용·캐릭터는 그대로)
 //               ② 기록 보관: 정상 1건 / 취소 3건 (경고·오류는 기존대로 보관)
+// v0.10.1 변경: 섹션 이름 '대필 설정' / 화면 설정을 분량 바로 아래로 이동(순서: 분량 → 화면 설정 → 대필 설정 → 추가 설정)
+//               금지어·상시 요청 목록 화면 수정: 입력칸·추가 버튼(+ 추가)이 위, 목록은 그 아래로 쌓임 / 끌기 손잡이 대신 위·아래 화살표 / 켜기·끄기는 토글 / 토글·휴지통은 테두리 없이 작게 / 빈 목록 문구 '비어있음' / 입력칸 예시 문구
+//               style.css: 전체 복사·지우기 버튼을 원문 복원 버튼과 같은 크기로 맞춤
 //               ③ 끊김 판정에서 '권장보다 짧음' 조건 제거 (종료 사유가 없을 땐 마무리 부호로 끝났는지만 봄). 짧음은 정상 기록의 참고 한 줄로만 남김
 const MODULE = 'ghostpen';
-const VERSION = '0.10.0';
-const RULES_TITLE = '대필 규칙'; // v0.10.0: 설정 화면 섹션 이름 (바꾸려면 여기만 고치면 됨)
+const VERSION = '0.10.1';
+const RULES_TITLE = '대필 설정'; // v0.10.1: 섹션 이름을 '대필 규칙'에서 '대필 설정'으로 변경 (바꾸려면 여기만 고치면 됨)
 // 레이아웃을 추가할 때 고칠 곳: 여기 / buildBar의 레이아웃 분기와 클래스 지우기 / 설정 화면의 레이아웃 버튼 목록 / style.css의 #send_form.gpen-<값> 규칙
 const LAYOUTS = ['row', 'custom', 'ded1', 'ded2']; // 레이아웃 값 목록: row 기본 / custom 커스텀 / ded1 전용1(비행기 윗줄) / ded2 전용2(비행기 아랫줄). 목록에 없는 값은 'row'로 처리
 
@@ -1111,22 +1114,22 @@ function syncLengthUI(root) {
     root.find('[data-lenp]').each(function () { $(this).toggleClass('gpen-on', $(this).data('lenp') === m); });
 }
 
-/* v0.10.0 대필 규칙: 금지어·상시 요청 목록 (항목 = { id, text, on }) */
+/* v0.10.0 대필 설정: 금지어·상시 요청 목록 (항목 = { id, text, on }) */
 const RULE_LISTS = {
-    banned: { placeholder: '금지어 입력 (쉼표로 여러 개 한 번에)' },
-    standing: { placeholder: '상시 요청 한 가지를 입력' },
+    banned: { placeholder: '예: 짐짓' }, // v0.10.1: 입력칸 예시 문구 (금지어는 쉼표로 여러 개를 한 번에 넣을 수 있음)
+    standing: { placeholder: '예: 문장은 짧게' },
 };
 const newItemId = () => 'i' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 function ruleItemsHtml(key) {
     const arr = S()[key];
-    if (!arr.length) return '<div class="gpen-muted gpen-item-empty">아직 없어요</div>';
-    return arr.map(it => `<div class="gpen-item ${it.on ? '' : 'gpen-item-off'}" data-id="${esc(it.id)}"><span class="gpen-handle" title="끌어서 순서 바꾸기"><i class="fa-solid fa-grip-vertical"></i></span><span class="gpen-item-text">${esc(it.text)}</span><button type="button" class="gpen-btn gpen-item-tog ${it.on ? 'gpen-on' : ''}" data-itog>${it.on ? '켜짐' : '꺼짐'}</button><button type="button" class="gpen-btn gpen-item-del" data-idel title="삭제"><i class="fa-solid fa-trash"></i></button></div>`).join('');
+    if (!arr.length) return '<div class="gpen-muted gpen-item-empty">비어있음</div>';
+    return arr.map((it, i) => `<div class="gpen-item ${it.on ? '' : 'gpen-item-off'}" data-id="${esc(it.id)}"><span class="gpen-item-mvs"><button type="button" class="gpen-iconbtn ${i === 0 ? 'gpen-dim' : ''}" data-imove="-1" title="위로"><i class="fa-solid fa-chevron-up"></i></button><button type="button" class="gpen-iconbtn ${i === arr.length - 1 ? 'gpen-dim' : ''}" data-imove="1" title="아래로"><i class="fa-solid fa-chevron-down"></i></button></span><span class="gpen-item-text">${esc(it.text)}</span><button type="button" class="gpen-switch ${it.on ? 'gpen-on' : ''}" data-itog role="switch" aria-checked="${it.on ? 'true' : 'false'}" title="켜기/끄기"></button><button type="button" class="gpen-iconbtn gpen-item-del" data-idel title="삭제"><i class="fa-solid fa-trash"></i></button></div>`).join('');
 }
-function ruleListHtml(key) {
+function ruleListHtml(key) { // v0.10.1: 입력칸 → 추가 버튼 → 목록 순서 (항목은 아래로 쌓임)
     const input = key === 'banned'
         ? `<input type="text" class="text_pole gpen-add-input" data-add-in="${key}" placeholder="${RULE_LISTS[key].placeholder}" autocomplete="off">`
         : `<textarea class="text_pole gpen-add-input" rows="2" data-add-in="${key}" placeholder="${RULE_LISTS[key].placeholder}"></textarea>`;
-    return `<div class="gpen-list" data-list="${key}">${ruleItemsHtml(key)}</div><div class="gpen-addrow">${input}<button type="button" class="gpen-btn gpen-add-btn" data-add-btn="${key}" title="추가"><i class="fa-solid fa-plus"></i></button></div>`;
+    return `<div class="gpen-addrow">${input}<button type="button" class="gpen-btn gpen-add-btn" data-add-btn="${key}"><i class="fa-solid fa-plus"></i><span>추가</span></button></div><div class="gpen-list" data-list="${key}">${ruleItemsHtml(key)}</div>`;
 }
 
 function renderPanel(root) {
@@ -1164,6 +1167,11 @@ function renderPanel(root) {
             <div class="gpen-field gpen-inline"><label>최대</label>${step('maxChars', 50, 6000, 50, st.maxChars)}</div>
           </details>
 
+          <div class="gpen-section-title">화면 설정</div>
+          <div class="gpen-row">${[['place', '레이아웃'], ['deco', '아이콘 꾸미기']].map(([k, l]) => `<button type="button" class="gpen-btn gpen-seg gpen-opener ${iconPane === k ? 'gpen-on' : ''}" data-ipane="${k}"><span>${l}</span></button>`).join('')}</div>
+          <div class="gpen-ipane" data-ipane-body="place" ${iconPane === 'place' ? '' : 'hidden'}><div class="gpen-row gpen-chipgrid">${[['row', '기본'], ['custom', '커스텀'], ['ded1', '전용1'], ['ded2', '전용2']].map(([v, l]) => `<button type="button" class="gpen-btn gpen-seg ${st.place === v ? 'gpen-on' : ''}" data-dplace="${v}"><span>${l}</span></button>`).join('')}</div><div class="gpen-row">${[['left', '왼쪽'], ['center', '가운데'], ['right', '오른쪽']].map(([v, l]) => `<button type="button" class="gpen-btn gpen-seg ${alignOf(st) === v ? 'gpen-on' : ''}" data-dalign="${v}"><span>${l}</span></button>`).join('')}</div></div>
+          <div class="gpen-ipane" data-ipane-body="deco" ${iconPane === 'deco' ? '' : 'hidden'}><div class="gpen-deco-body">${decoHtml()}</div></div>
+
           <div class="gpen-section-title">${RULES_TITLE}</div>
           <details class="gpen-fold" data-fold="ban" ${banOpen ? 'open' : ''}>
             <summary>금지어</summary>
@@ -1179,11 +1187,6 @@ function renderPanel(root) {
             <summary>문장 부호</summary>
             <div class="gpen-row">${segBtn('punct', 'on', '켜기')}${segBtn('punct', 'off', '끄기')}</div>
           </details>
-
-          <div class="gpen-section-title">화면 설정</div>
-          <div class="gpen-row">${[['place', '레이아웃'], ['deco', '아이콘 꾸미기']].map(([k, l]) => `<button type="button" class="gpen-btn gpen-seg gpen-opener ${iconPane === k ? 'gpen-on' : ''}" data-ipane="${k}"><span>${l}</span></button>`).join('')}</div>
-          <div class="gpen-ipane" data-ipane-body="place" ${iconPane === 'place' ? '' : 'hidden'}><div class="gpen-row gpen-chipgrid">${[['row', '기본'], ['custom', '커스텀'], ['ded1', '전용1'], ['ded2', '전용2']].map(([v, l]) => `<button type="button" class="gpen-btn gpen-seg ${st.place === v ? 'gpen-on' : ''}" data-dplace="${v}"><span>${l}</span></button>`).join('')}</div><div class="gpen-row">${[['left', '왼쪽'], ['center', '가운데'], ['right', '오른쪽']].map(([v, l]) => `<button type="button" class="gpen-btn gpen-seg ${alignOf(st) === v ? 'gpen-on' : ''}" data-dalign="${v}"><span>${l}</span></button>`).join('')}</div></div>
-          <div class="gpen-ipane" data-ipane-body="deco" ${iconPane === 'deco' ? '' : 'hidden'}><div class="gpen-deco-body">${decoHtml()}</div></div>
 
           <div class="gpen-section-title">추가 설정</div>
           <details class="gpen-fold" data-fold="dir" ${dirOpen ? 'open' : ''}>
@@ -1249,7 +1252,7 @@ function renderPanel(root) {
     });
     root.on('change.gpen', 'select[data-k]', function () { S()[$(this).data('k')] = this.value; save(); });
 
-    /* v0.10.0 대필 규칙 목록: 추가 / 켜기·끄기 / 삭제 / 손잡이로 끌어서 순서 바꾸기 */
+    /* v0.10.0 대필 설정 목록 (v0.10.1: 이름 변경): 추가 / 켜기·끄기 / 삭제 / 위·아래 화살표로 순서 바꾸기 */
     const refreshRuleList = key => root.find(`[data-list="${key}"]`).html(ruleItemsHtml(key));
     const addRuleItems = key => {
         const inp = root.find(`[data-add-in="${key}"]`);
@@ -1274,34 +1277,17 @@ function renderPanel(root) {
         const { row, item } = ruleOf(this); if (!item) return;
         item.on = !item.on; save();
         row.toggleClass('gpen-item-off', !item.on);
-        $(this).toggleClass('gpen-on', item.on).text(item.on ? '켜짐' : '꺼짐');
+        $(this).toggleClass('gpen-on', item.on).attr('aria-checked', item.on ? 'true' : 'false'); // v0.10.1: 토글 모양
     });
     root.on('click.gpen', '[data-idel]', function () {
         const { key, item } = ruleOf(this); if (!item) return;
         S()[key] = S()[key].filter(i => i !== item); save(); refreshRuleList(key);
     });
-    root.on('pointerdown.gpen', '.gpen-handle', function (e) { // 손잡이를 잡았을 때만 끌림 (목록 스크롤과 안 겹치게). 끄는 항목은 DOM에서 빼지 않고 주변 항목을 옮겨 순서를 바꿈
-        if (e.button > 0) return;
-        const el = $(this).closest('.gpen-item')[0], list = $(el).closest('[data-list]'), key = list.attr('data-list');
-        if (!el || !key) return;
-        e.preventDefault();
-        $(el).addClass('gpen-dragging');
-        const move = ev => {
-            const y = (ev.originalEvent || ev).clientY;
-            const items = list.children('.gpen-item').get();
-            let cur = items.indexOf(el), target = 0;
-            for (const it of items) { if (it === el) continue; const r = it.getBoundingClientRect(); if (y > r.top + r.height / 2) target++; }
-            while (cur > target) { el.after(el.previousElementSibling); cur--; }
-            while (cur < target) { el.before(el.nextElementSibling); cur++; }
-        };
-        const end = () => {
-            $(document).off('.gpendrag');
-            $(el).removeClass('gpen-dragging');
-            const arr = S()[key], byId = new Map(arr.map(i => [i.id, i]));
-            const next = list.children('.gpen-item').map((i, n) => byId.get(n.getAttribute('data-id'))).get().filter(Boolean);
-            if (next.length === arr.length) { S()[key] = next; save(); }
-        };
-        $(document).on('pointermove.gpendrag', move).on('pointerup.gpendrag pointercancel.gpendrag', end);
+    root.on('click.gpen', '[data-imove]', function () { // v0.10.1: 끌기 대신 위·아래 화살표로 한 칸씩 이동
+        const { key, item } = ruleOf(this); if (!item) return;
+        const arr = S()[key], i = arr.indexOf(item), j = i + Number($(this).attr('data-imove'));
+        if (j < 0 || j >= arr.length) return;
+        [arr[i], arr[j]] = [arr[j], arr[i]]; save(); refreshRuleList(key);
     });
     const refreshDeco = () => root.find('.gpen-deco-body').html(decoHtml());
     const refreshPreview = () => root.find('.gpen-deco-preview .gpen-icon').attr('style', iconStyle(decoSel) + 'cursor:default').html(iconInner(decoSel));
