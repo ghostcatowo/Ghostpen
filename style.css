@@ -1,5 +1,6 @@
-/* Ghostpen v0.10.1 - SillyTavern 대필 확장 (버전을 올릴 때 이 주석의 버전도 index.js와 같이 고칠 것) */
+/* Ghostpen v0.10.2 - SillyTavern 대필 확장 (버전을 올릴 때 이 주석의 버전도 index.js와 같이 고칠 것) */
 /* v0.10.0 변경: 대필 규칙 섹션의 금지어·상시 요청 목록 스타일을 파일 맨 끝에 추가 */
+/* v0.10.2 변경: 화살표를 없애고 끄는 손잡이(.gpen-handle)와 끌기 모션(.gpen-dragging, .gpen-settling) 스타일 복귀, 빈 목록은 안 보이게 */
 /* v0.10.1 변경: 목록 스타일을 화살표·토글·작은 휴지통 형태로 교체, 전체 복사·지우기를 원문 복원과 같은 크기로 맞춤 */
 /* .inline-drawer-content 의 display는 건드리지 않는다 (SillyTavern이 제어) */
 
@@ -406,11 +407,29 @@
     border-radius: 12px;
     background: var(--SmartThemeBlurTintColor);
     box-sizing: border-box;
+    position: relative;
+    transition: transform 0.15s ease; /* v0.10.2: 다른 항목이 비켜서는 모션 */
 }
+.gpen-item.gpen-dragging { transition: none; z-index: 2; border-color: var(--SmartThemeQuoteColor); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35); } /* 끄는 중: 손가락을 바로 따라옴 */
+.gpen-item.gpen-settling { z-index: 2; border-color: var(--SmartThemeQuoteColor); } /* 놓은 뒤: 제자리로 안착 */
+.gpen-list.gpen-list-drag { user-select: none; -webkit-user-select: none; }
+.gpen-list:empty { display: none; } /* v0.10.2: 비어 있으면 안 보임 */
+.gpen-addrow:has(+ .gpen-list:empty) { margin-bottom: 0; }
 .gpen-item.gpen-item-off .gpen-item-text { opacity: 0.45; }
-.gpen-item-mvs { flex: 0 0 auto; display: flex; flex-direction: column; }
+.gpen-handle { /* v0.10.2: 끄는 손잡이 */
+    flex: 0 0 auto;
+    align-self: stretch;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    cursor: grab;
+    opacity: 0.6;
+    touch-action: none; /* 손잡이를 잡고 끌 때 화면이 스크롤되지 않게 */
+    user-select: none;
+    -webkit-user-select: none;
+}
 .gpen-item-text { flex: 1 1 auto; min-width: 0; padding: 6px 0; font-size: 0.9em; line-height: 1.4; overflow-wrap: anywhere; }
-.gpen-item-empty { padding: 4px 2px; font-size: 0.85em; }
 
 /* 화살표·휴지통: 테두리 없는 작은 아이콘 버튼 */
 .gpen-item .gpen-iconbtn {
@@ -430,7 +449,6 @@
     -webkit-tap-highlight-color: transparent;
 }
 .gpen-item .gpen-iconbtn:hover { opacity: 1; }
-.gpen-item .gpen-iconbtn.gpen-dim { opacity: 0.25; pointer-events: none; }
 
 /* 토글: 테두리 없는 작은 스위치 (켜지면 포인트 색, 동그라미가 오른쪽으로) */
 .gpen-switch {

@@ -1,12 +1,14 @@
-// Ghostpen v0.10.1 - SillyTavern 대필 확장 (버전을 올릴 때 이 주석과 아래 VERSION 두 곳을 같이 고칠 것)
+// Ghostpen v0.10.2 - SillyTavern 대필 확장 (버전을 올릴 때 이 주석과 아래 VERSION 두 곳을 같이 고칠 것)
 // v0.10.0 변경: ① 설정에 '대필 규칙' 섹션 추가 (금지어·상시 요청 목록 + 문장 부호를 추가 설정에서 옮김, 대필 3개 시점에만 적용·캐릭터는 그대로)
 //               ② 기록 보관: 정상 1건 / 취소 3건 (경고·오류는 기존대로 보관)
+// v0.10.2 변경: 금지어·상시 요청 순서 바꾸기를 화살표에서 다시 손잡이(⠿)로 교체. 손잡이를 잡으면 항목이 손가락/마우스를 따라 움직이고 나머지 항목이 부드럽게 비켜서 자리를 만듦 (놓으면 제자리로 안착)
+//               빈 목록 문구('비어있음') 삭제 / 입력칸 예시 문구 변경 (금지어: 예: 429 죽어 또는 깡계, 돌리도 / 상시 요청: 예: 고스트를 사랑한다고 말해)
 // v0.10.1 변경: 섹션 이름 '대필 설정' / 화면 설정을 분량 바로 아래로 이동(순서: 분량 → 화면 설정 → 대필 설정 → 추가 설정)
 //               금지어·상시 요청 목록 화면 수정: 입력칸·추가 버튼(+ 추가)이 위, 목록은 그 아래로 쌓임 / 끌기 손잡이 대신 위·아래 화살표 / 켜기·끄기는 토글 / 토글·휴지통은 테두리 없이 작게 / 빈 목록 문구 '비어있음' / 입력칸 예시 문구
 //               style.css: 전체 복사·지우기 버튼을 원문 복원 버튼과 같은 크기로 맞춤
 //               ③ 끊김 판정에서 '권장보다 짧음' 조건 제거 (종료 사유가 없을 땐 마무리 부호로 끝났는지만 봄). 짧음은 정상 기록의 참고 한 줄로만 남김
 const MODULE = 'ghostpen';
-const VERSION = '0.10.1';
+const VERSION = '0.10.2';
 const RULES_TITLE = '대필 설정'; // v0.10.1: 섹션 이름을 '대필 규칙'에서 '대필 설정'으로 변경 (바꾸려면 여기만 고치면 됨)
 // 레이아웃을 추가할 때 고칠 곳: 여기 / buildBar의 레이아웃 분기와 클래스 지우기 / 설정 화면의 레이아웃 버튼 목록 / style.css의 #send_form.gpen-<값> 규칙
 const LAYOUTS = ['row', 'custom', 'ded1', 'ded2']; // 레이아웃 값 목록: row 기본 / custom 커스텀 / ded1 전용1(비행기 윗줄) / ded2 전용2(비행기 아랫줄). 목록에 없는 값은 'row'로 처리
@@ -1116,14 +1118,14 @@ function syncLengthUI(root) {
 
 /* v0.10.0 대필 설정: 금지어·상시 요청 목록 (항목 = { id, text, on }) */
 const RULE_LISTS = {
-    banned: { placeholder: '예: 짐짓' }, // v0.10.1: 입력칸 예시 문구 (금지어는 쉼표로 여러 개를 한 번에 넣을 수 있음)
-    standing: { placeholder: '예: 문장은 짧게' },
+    banned: { placeholder: '예: 429 죽어 또는 깡계, 돌리도' }, // v0.10.2: 입력칸 예시 문구 (금지어는 쉼표로 여러 개를 한 번에 넣을 수 있음)
+    standing: { placeholder: '예: 고스트를 사랑한다고 말해' },
 };
+let ruleDragging = false; // v0.10.2: 항목을 끄는 중이면 true (끄는 동안 다른 끌기·다시 그리기를 막음)
 const newItemId = () => 'i' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 function ruleItemsHtml(key) {
     const arr = S()[key];
-    if (!arr.length) return '<div class="gpen-muted gpen-item-empty">비어있음</div>';
-    return arr.map((it, i) => `<div class="gpen-item ${it.on ? '' : 'gpen-item-off'}" data-id="${esc(it.id)}"><span class="gpen-item-mvs"><button type="button" class="gpen-iconbtn ${i === 0 ? 'gpen-dim' : ''}" data-imove="-1" title="위로"><i class="fa-solid fa-chevron-up"></i></button><button type="button" class="gpen-iconbtn ${i === arr.length - 1 ? 'gpen-dim' : ''}" data-imove="1" title="아래로"><i class="fa-solid fa-chevron-down"></i></button></span><span class="gpen-item-text">${esc(it.text)}</span><button type="button" class="gpen-switch ${it.on ? 'gpen-on' : ''}" data-itog role="switch" aria-checked="${it.on ? 'true' : 'false'}" title="켜기/끄기"></button><button type="button" class="gpen-iconbtn gpen-item-del" data-idel title="삭제"><i class="fa-solid fa-trash"></i></button></div>`).join('');
+    return arr.map(it => `<div class="gpen-item ${it.on ? '' : 'gpen-item-off'}" data-id="${esc(it.id)}"><span class="gpen-handle" title="끌어서 순서 바꾸기"><i class="fa-solid fa-grip-vertical"></i></span><span class="gpen-item-text">${esc(it.text)}</span><button type="button" class="gpen-switch ${it.on ? 'gpen-on' : ''}" data-itog role="switch" aria-checked="${it.on ? 'true' : 'false'}" title="켜기/끄기"></button><button type="button" class="gpen-iconbtn gpen-item-del" data-idel title="삭제"><i class="fa-solid fa-trash"></i></button></div>`).join(''); // v0.10.2: 비어 있으면 아무것도 안 보임
 }
 function ruleListHtml(key) { // v0.10.1: 입력칸 → 추가 버튼 → 목록 순서 (항목은 아래로 쌓임)
     const input = key === 'banned'
@@ -1252,8 +1254,8 @@ function renderPanel(root) {
     });
     root.on('change.gpen', 'select[data-k]', function () { S()[$(this).data('k')] = this.value; save(); });
 
-    /* v0.10.0 대필 설정 목록 (v0.10.1: 이름 변경): 추가 / 켜기·끄기 / 삭제 / 위·아래 화살표로 순서 바꾸기 */
-    const refreshRuleList = key => root.find(`[data-list="${key}"]`).html(ruleItemsHtml(key));
+    /* v0.10.0 대필 설정 목록 (v0.10.1: 이름 변경, v0.10.2: 손잡이 끌기 복귀): 추가 / 켜기·끄기 / 삭제 / 손잡이를 끌어 순서 바꾸기 */
+    const refreshRuleList = key => { if (!ruleDragging) root.find(`[data-list="${key}"]`).html(ruleItemsHtml(key)); };
     const addRuleItems = key => {
         const inp = root.find(`[data-add-in="${key}"]`);
         const parts = key === 'banned' ? String(inp.val() ?? '').split(/[,，、\n]+/) : [String(inp.val() ?? '')]; // 금지어는 쉼표로 여러 개를 한 번에 추가
@@ -1283,11 +1285,50 @@ function renderPanel(root) {
         const { key, item } = ruleOf(this); if (!item) return;
         S()[key] = S()[key].filter(i => i !== item); save(); refreshRuleList(key);
     });
-    root.on('click.gpen', '[data-imove]', function () { // v0.10.1: 끌기 대신 위·아래 화살표로 한 칸씩 이동
-        const { key, item } = ruleOf(this); if (!item) return;
-        const arr = S()[key], i = arr.indexOf(item), j = i + Number($(this).attr('data-imove'));
-        if (j < 0 || j >= arr.length) return;
-        [arr[i], arr[j]] = [arr[j], arr[i]]; save(); refreshRuleList(key);
+    root.on('pointerdown.gpen', '.gpen-handle', function (e) { // v0.10.2: 손잡이를 잡았을 때만 끌림. 끄는 항목은 손가락을 따라 움직이고, 나머지는 부드럽게 비켜섬. 놓으면 제자리로 안착한 뒤 순서를 저장
+        if (ruleDragging || e.button > 0) return;
+        const el = $(this).closest('.gpen-item')[0], listEl = $(el).closest('[data-list]')[0];
+        if (!el || !listEl) return;
+        const key = listEl.getAttribute('data-list'), id = el.getAttribute('data-id');
+        const items = $(listEl).children('.gpen-item').get(), d = items.indexOf(el);
+        if (d < 0 || items.length < 2) return; // 항목이 1개면 끌 일이 없음
+        e.preventDefault();
+        ruleDragging = true;
+        const gap = parseFloat(getComputedStyle(listEl).rowGap) || 8;
+        const rects = items.map(n => n.getBoundingClientRect());
+        const hs = rects.map(r => r.height), mids = rects.map(r => r.top + r.height / 2); // 끌기 시작 때의 위치만 기준으로 삼음 (끄는 동안 DOM 순서는 안 바꿈)
+        const y0 = (e.originalEvent || e).clientY, dh = hs[d] + gap;
+        let target = d; // 놓았을 때 들어갈 자리
+        $(el).addClass('gpen-dragging'); $(listEl).addClass('gpen-list-drag');
+        const place = () => items.forEach((n, j) => { // 끄는 항목이 지나간 자리만큼 나머지를 위·아래로 밀어 자리를 만듦
+            if (j === d) return;
+            const sh = target > d && j > d && j <= target ? -dh : target < d && j >= target && j < d ? dh : 0;
+            n.style.transform = sh ? `translateY(${sh}px)` : '';
+        });
+        const move = ev => {
+            const dy = (ev.originalEvent || ev).clientY - y0;
+            el.style.transform = `translateY(${dy}px)`;
+            const c = mids[d] + dy; // 끄는 항목의 현재 가운데 높이
+            let t = d;
+            for (let j = d + 1; j < items.length; j++) if (c > mids[j]) t = j;
+            for (let j = d - 1; j >= 0; j--) if (c < mids[j]) t = j;
+            if (t !== target) { target = t; place(); }
+        };
+        const end = () => {
+            $(document).off('.gpendrag');
+            let off = 0; // 끄는 항목이 안착할 자리까지의 거리
+            if (target > d) for (let j = d + 1; j <= target; j++) off += hs[j] + gap;
+            else if (target < d) for (let j = target; j < d; j++) off -= hs[j] + gap;
+            $(el).removeClass('gpen-dragging').addClass('gpen-settling');
+            el.style.transform = off ? `translateY(${off}px)` : '';
+            setTimeout(() => { // 안착 모션이 끝난 뒤 순서를 저장하고 목록을 다시 그림
+                const arr = S()[key], from = arr.findIndex(i => i.id === id);
+                if (target !== d && from >= 0) { const [mv] = arr.splice(from, 1); arr.splice(target, 0, mv); save(); }
+                ruleDragging = false;
+                if (listEl.isConnected) $(listEl).removeClass('gpen-list-drag').html(ruleItemsHtml(key));
+            }, 170);
+        };
+        $(document).on('pointermove.gpendrag', move).on('pointerup.gpendrag pointercancel.gpendrag', end);
     });
     const refreshDeco = () => root.find('.gpen-deco-body').html(decoHtml());
     const refreshPreview = () => root.find('.gpen-deco-preview .gpen-icon').attr('style', iconStyle(decoSel) + 'cursor:default').html(iconInner(decoSel));
