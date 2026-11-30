@@ -1,4 +1,5 @@
-/* Ghostpen v0.9.3 - SillyTavern 대필 확장 (버전을 올릴 때 이 주석의 버전도 index.js와 같이 고칠 것) */
+/* Ghostpen v0.10.0 - SillyTavern 대필 확장 (버전을 올릴 때 이 주석의 버전도 index.js와 같이 고칠 것) */
+/* v0.10.0 변경: 대필 규칙 섹션의 금지어·상시 요청 목록 스타일(.gpen-list, .gpen-item, .gpen-handle 등)을 파일 맨 끝에 추가 */
 /* .inline-drawer-content 의 display는 건드리지 않는다 (SillyTavern이 제어) */
 
 /* 입력창 위 아이콘 줄 (:where 라서 사용자 CSS가 항상 이김) */
@@ -389,3 +390,39 @@
 /* 아이콘 꾸미기 선택 줄: 위 3개(1인칭·3인칭·고정X), 아래 3개(캐릭터·올인원·복원)를 각 1/3로 두 줄에 맞춤 */
 .gpen-row.gpen-dselgrid { grid-auto-flow: row; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
 .gpen-dselgrid > .gpen-seg { grid-column: span 2; }
+
+/* v0.10.0 대필 규칙: 금지어·상시 요청 목록 (항목 = 손잡이 / 글 / 켜기·끄기 / 삭제) */
+.gpen-list { display: flex; flex-direction: column; gap: 8px; margin: 0 0 8px; }
+.gpen-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 6px 4px 0;
+    border: 1px solid var(--SmartThemeBorderColor);
+    border-radius: 12px;
+    background: var(--SmartThemeBlurTintColor);
+    box-sizing: border-box;
+}
+.gpen-item.gpen-dragging { border-color: var(--SmartThemeQuoteColor); }
+.gpen-item.gpen-item-off .gpen-item-text { opacity: 0.45; }
+.gpen-handle {
+    flex: 0 0 auto;
+    align-self: stretch;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    cursor: grab;
+    opacity: 0.6;
+    touch-action: none; /* 손잡이를 잡고 끌 때 화면이 스크롤되지 않게 */
+    user-select: none;
+    -webkit-user-select: none;
+}
+.gpen-item-text { flex: 1 1 auto; min-width: 0; padding: 6px 0; font-size: 0.9em; line-height: 1.4; overflow-wrap: anywhere; }
+.gpen-item-tog { flex: 0 0 auto; min-height: 32px; padding: 0 10px; opacity: 0.55; }
+.gpen-item-tog.gpen-on { opacity: 1; border-color: var(--SmartThemeQuoteColor); }
+.gpen-item-del { flex: 0 0 auto; min-height: 32px; min-width: 34px; padding: 0 8px; }
+.gpen-item-empty { padding: 4px 2px; font-size: 0.85em; }
+.gpen-addrow { display: flex; align-items: stretch; gap: 8px; }
+.gpen-addrow .gpen-add-input { flex: 1 1 auto; min-width: 0; margin: 0; box-sizing: border-box; }
+.gpen-add-btn { flex: 0 0 auto; min-width: 44px; }

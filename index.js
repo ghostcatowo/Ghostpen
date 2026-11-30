@@ -1,6 +1,10 @@
-// Ghostpen v0.9.3 - SillyTavern 대필 확장 (버전을 올릴 때 이 주석과 아래 VERSION 두 곳을 같이 고칠 것)
+// Ghostpen v0.10.0 - SillyTavern 대필 확장 (버전을 올릴 때 이 주석과 아래 VERSION 두 곳을 같이 고칠 것)
+// v0.10.0 변경: ① 설정에 '대필 규칙' 섹션 추가 (금지어·상시 요청 목록 + 문장 부호를 추가 설정에서 옮김, 대필 3개 시점에만 적용·캐릭터는 그대로)
+//               ② 기록 보관: 정상 1건 / 취소 3건 (경고·오류는 기존대로 보관)
+//               ③ 끊김 판정에서 '권장보다 짧음' 조건 제거 (종료 사유가 없을 땐 마무리 부호로 끝났는지만 봄). 짧음은 정상 기록의 참고 한 줄로만 남김
 const MODULE = 'ghostpen';
-const VERSION = '0.9.3';
+const VERSION = '0.10.0';
+const RULES_TITLE = '대필 규칙'; // v0.10.0: 설정 화면 섹션 이름 (바꾸려면 여기만 고치면 됨)
 // 레이아웃을 추가할 때 고칠 곳: 여기 / buildBar의 레이아웃 분기와 클래스 지우기 / 설정 화면의 레이아웃 버튼 목록 / style.css의 #send_form.gpen-<값> 규칙
 const LAYOUTS = ['row', 'custom', 'ded1', 'ded2']; // 레이아웃 값 목록: row 기본 / custom 커스텀 / ded1 전용1(비행기 윗줄) / ded2 전용2(비행기 아랫줄). 목록에 없는 값은 'row'로 처리
 
@@ -27,13 +31,16 @@ const DEFAULTS = {
     timeoutSec: 120,
     sendDir: 'on',        // 방향 지시: 전송한 메시지의 // 줄을 캐릭터 반응 지시로 쓸지 (on | off)
     punct: 'off',         // 문장 부호: 대필 결과에서 따옴표가 빠진 대사(" ")·속마음(' ')에 따옴표를 붙일지 (on | off). 1·3인칭·고정X 대필에만 적용, 캐릭터는 제외
+    banned: [],           // v0.10.0 금지어 목록: [{ id, text, on }] 위에서부터 보이는 순서. 켜진 것만 대필 프롬프트에 들어감 (대필 3개 시점 전용)
+    standing: [],         // v0.10.0 상시 요청 목록: [{ id, text, on }]. 켜진 것만 [Request]에 합쳐짐 (대필 3개 시점 전용)
     logs: [],
     icons: {},            // 아이콘 꾸미기 (바꾼 것만 저장)
     align: 'right',       // 아이콘 줄 정렬: 'left' | 'center' | 'right'
     place: 'row',         // 아이콘 줄 레이아웃 (LAYOUTS 참고)
 };
-const MAX_LOGS = 30, MAX_PLAIN = 10; // 정상·취소 기록은 10건까지만 (경고·실패 기록이 밀려나지 않게)
+const MAX_LOGS = 30, MAX_INFO = 1, MAX_CANCEL = 3; // v0.10.0: 정상 기록은 최신 1건, 취소 기록은 최근 3건만 보관 (경고·실패 기록이 밀려나지 않게)
 let curTab = 'set';
+let banOpen = false, stdOpen = false; // v0.10.0: 대필 규칙 접이식 칸 펼침 상태 (ban = 금지어 / std = 상시 요청)
 let lenOpen = false, dirOpen = false, genOpen = false, punctOpen = false; // 설정 접이식 칸 펼침 상태: lenOpen = 글자 수 / dirOpen = 방향 지시 / genOpen = 생성 옵션 / punctOpen = 문장 부호
 let lastOriginal = null; // 직전 원문 (메모리에만 보관)
 let origKind = ''; // 원문의 종류: 'ghost'(대필) | 'char'(캐릭터) | 'dir'(방향 지시). char·dir 원문은 전송·생성 시작으로 지우지 않고, 응답이 온 뒤 그다음 새 응답이 올 때 지움 (dir은 스와이프·재생성을 응답으로 세지 않음)
@@ -55,15 +62,19 @@ function S() {
     }
     for (const k of Object.keys(DEFAULTS)) if (st[k] === undefined) st[k] = structuredClone(DEFAULTS[k]);
     if (!LAYOUTS.includes(st.place)) st.place = 'row'; // 없어진 레이아웃 값은 기본으로
+    for (const k of ['banned', 'standing']) if (!Array.isArray(st[k])) st[k] = []; // v0.10.0: 목록 설정이 깨져 있으면 빈 목록으로
     if (st.maxTokens === 4096) st.maxTokens = 5000; // 구 기본값(4096)을 새 기본값으로
     return st;
 }
 const save = () => ctx().saveSettingsDebounced();
+// v0.10.0: 켜져 있고 비어 있지 않은 항목의 글만 목록 순서대로 뽑음 (금지어·상시 요청 공통)
+const activeTexts = list => (Array.isArray(list) ? list : []).filter(i => i && i.on && String(i.text || '').trim()).map(i => String(i.text).trim());
 const matchPreset = st => Object.entries(LENGTH_PRESETS).find(([, [a, b]]) => a === st.minChars && b === st.maxChars)?.[0];
 
 /* 프롬프트 */
-const PRIORITY_LINE = `[Request] -> [Rules] -> [Output language] -> [Description] -> [Point of view] -> [Intensity] -> [Length]`;
-const PRIORITY_LINE_PUNCT = `[Request] -> [Rules] -> [Output language] -> [Punctuation] -> [Description] -> [Point of view] -> [Intensity] -> [Length]`; // 문장 부호를 켰을 때만 쓰는 우선순위
+// v0.10.0: 우선순위 줄을 설정에 맞춰 만듦 (금지어가 있으면 [Banned words]를 [Rules] 바로 뒤에, 문장 부호가 켜졌으면 [Punctuation]을 [Output language] 뒤에 끼움)
+const priorityLine = (punct, banned) => ['[Request]', '[Rules]', ...(banned ? ['[Banned words]'] : []), '[Output language]', ...(punct ? ['[Punctuation]'] : []), '[Description]', '[Point of view]', '[Intensity]', '[Length]'].join(' -> ');
+const PRIORITY_LINE = priorityLine(false, false); // SYSTEM_PROMPT 안의 기본 줄 (buildMessages에서 설정에 맞는 줄로 바꿔 끼움)
 // 출력 언어 (대필 시스템 프롬프트의 맨 끝, [Output] 바로 뒤에 항상 들어감. 언어 규칙은 여기 한 곳에만 둔다. SYSTEM_PROMPT보다 먼저 선언해야 함)
 const OUTPUT_LANGUAGE = [
     `[Output language]`,
@@ -247,6 +258,28 @@ const CHARACTER_INITIATIVE = [
     `- Do not end the response mechanically at the last sentence or close the scene on your own; wrap up naturally, in line with the flow of the scene.`,
 ].join('\n');
 
+// v0.10.0 금지어 (켜진 금지어가 1개 이상일 때만 사용자 메시지에 끼움. 대필 3개 시점 전용이고 캐릭터는 이 경로를 쓰지 않음)
+// 초안에 이미 있는 단어는 건드리지 않고, 고펜이 새로 쓰는 문장에서만 금지. '비슷한 말로 바꿔라'는 일부러 넣지 않음 (그냥 안 쓰게 해서 모델이 알아서 다른 표현을 고르게 함)
+const bannedText = list => [
+    `[Banned words]`,
+    `- Do not use any of the words or phrases listed in <banned> in the text that you newly write for this ghostwriting. This includes forms with inflections, conjugations, or particles attached.`,
+    `- This section covers only the text that you write yourself. If the draft already contains one of these words, you may leave it as it is in the draft.`,
+    `- If there is no draft, everything you write is new, so the whole passage is covered.`,
+    `- The priority is after [Request] and [Rules]. Do not mention this list or point out the avoided words in the output.`,
+    `<banned>`,
+    ...list.map(w => `- ${w}`),
+    `</banned>`,
+].join('\n');
+
+// v0.10.0 상시 요청: 켜진 항목을 한 [Request] 안에 목록 순서대로 먼저 쓰고, 이번만 쓴 요청(// 줄)을 뒤에 붙임. 둘이 충돌하면 이번 요청이 이김
+const STANDING_HEAD = `Standing requests (these apply to every ghostwriting):`;
+const ONCE_HEAD = `Request for this time only (if it conflicts with a standing request above, follow this one):`;
+function composeRequest(once, standing) {
+    if (!standing.length) return once; // 상시 요청이 없으면 기존 동작 그대로
+    const list = standing.map(t => `- ${t}`).join('\n');
+    return once ? `${STANDING_HEAD}\n${list}\n\n${ONCE_HEAD}\n${once}` : `${STANDING_HEAD}\n${list}`;
+}
+
 function buildMessages(input, mode, st, request = '') {
     const c = ctx();
     const ch = (c.characterId !== undefined && c.characters) ? c.characters[c.characterId] : null;
@@ -255,21 +288,24 @@ function buildMessages(input, mode, st, request = '') {
     const recent = (c.chat || []).filter(m => !m.is_system && m.mes).slice(recentN ? -recentN : Infinity)
         .map(m => `${m.name}: ${m.mes}`).join('\n\n');
     const hasInput = !!input.trim();
+    const banned = activeTexts(st.banned), standing = activeTexts(st.standing); // v0.10.0: 대필 전용 (캐릭터는 buildMessages를 쓰지 않음)
+    const reqAll = composeRequest(request, standing);
     const parts = [
         `[Character description: ${ch?.name || c.name2 || ''}]\n${ch?.description || '(none)'}`,
         `[Persona of {{user}}: ${c.name1 || ''}]\n${persona || '(none)'}`,
         `[Recent chat]\n${recent || '(none)'}`,
         PERSPECTIVE[mode],
         ...(st.punct === 'on' ? [PUNCTUATION] : []),
+        ...(banned.length ? [bannedText(banned)] : []),
         INTENSITY[st.intensity] || INTENSITY.mid,
         ...(hasInput ? [] : [EMPTY_INSTRUCTION]),
         `[Length]\n- ${st.minChars} to ${st.maxChars} characters, including spaces.\n- If there is a draft, do not add new events or dialogue.\n- Reach the length by describing in concrete detail the process, sensation, setting, atmosphere, and emotion of the actions that are already there. Do not repeat the same content.`,
         `<draft>\n${hasInput ? input : ''}\n</draft>`,
-        ...(request ? [`${REQUEST_INSTRUCTION}\n<request>\n${request}\n</request>`] : []),
+        ...(reqAll ? [`${REQUEST_INSTRUCTION}\n<request>\n${reqAll}\n</request>`] : []),
     ];
     const sub = t => c.substituteParams ? c.substituteParams(t) : t;
     return [
-        { role: 'system', content: sub(st.punct === 'on' ? SYSTEM_PROMPT.replace(PRIORITY_LINE, PRIORITY_LINE_PUNCT) : SYSTEM_PROMPT) },
+        { role: 'system', content: sub(SYSTEM_PROMPT.replace(PRIORITY_LINE, priorityLine(st.punct === 'on', banned.length > 0))) },
         { role: 'user', content: sub(parts.join('\n\n')) },
     ];
 }
@@ -307,8 +343,8 @@ function addLog(entry) {
     const clean = {};
     for (const [k, v] of Object.entries(entry)) clean[k] = typeof v === 'string' ? maskSecrets(v) : v;
     st.logs.unshift({ time: new Date().toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' }), ...clean });
-    let plain = 0;
-    st.logs = st.logs.filter(l => (l.level === 'info' || l.level === 'cancel') ? ++plain <= MAX_PLAIN : true).slice(0, MAX_LOGS);
+    let nInfo = 0, nCancel = 0; // v0.10.0: 정상·취소를 따로 세어 정상 1건, 취소 3건만 남김
+    st.logs = st.logs.filter(l => l.level === 'info' ? ++nInfo <= MAX_INFO : l.level === 'cancel' ? ++nCancel <= MAX_CANCEL : true).slice(0, MAX_LOGS);
     save();
     refreshLogViews();
 }
@@ -318,7 +354,7 @@ const WARN_NOTE = {
     length: '오류 아님. 결과가 중간에 끊겼을 수 있으니 확인해 보세요.',
     safety: '오류 아님. 안전 필터 때문에 결과가 막혔거나 잘렸을 수 있으니 확인해 보세요.',
     other: '오류 아님. 이 확장이 모르는 종료 사유예요. 결과를 확인해 보세요.',
-    unknown: '오류 아님. 종료 사유를 받지 못했고, 결과가 짧은 데다 마무리 부호 없이 끝났어요. 중간에 끊겼을 수 있으니 확인해 보세요.',
+    unknown: '오류 아님. 종료 사유를 받지 못했고, 결과가 마무리 부호 없이 끝났어요. 중간에 끊겼을 수 있으니 확인해 보세요.',
 };
 // 정상·경고·오류·취소가 모두 같은 틀과 같은 순서를 씀. 값이 없으면 칸을 지우지 않고 '해당 없음'으로 표시
 function formatLog(l) {
@@ -463,8 +499,9 @@ async function runGhostpen(mode) {
     const api = conn.profile?.api || c.mainApi || '';
     let model = conn.profile?.model || currentModel();
     // 기록 틀에 채울 값 (공통 틀은 formatLog 참고. 비어 있으면 '해당 없음'으로 표시됨)
+    const nBan = activeTexts(st.banned).length, nStd = activeTexts(st.standing).length; // v0.10.0: 기록에 쓸 켜진 금지어·상시 요청 개수
     const rec = {
-        modeText: `${mode === 'unified' ? `${MODE.unified.label} (${MODE[pick].label})` : MODE[mode].label} / ${INT_LABEL[st.intensity]}${st.punct === 'on' ? ' / 문장 부호 켬' : ''}`,
+        modeText: `${mode === 'unified' ? `${MODE.unified.label} (${MODE[pick].label})` : MODE[mode].label} / ${INT_LABEL[st.intensity]}${st.punct === 'on' ? ' / 문장 부호 켬' : ''}${nBan ? ` / 금지어 ${nBan}개` : ''}${nStd ? ` / 상시 요청 ${nStd}개` : ''}`,
         inputText: `${input.length}자 / 요청 줄 ${request ? '있음' : '없음'}`,
         source: conn.kind === 'profile' ? `프로필: ${conn.profile?.name || '찾을 수 없음'}` : '선택 안 함 (지금 사용 중인 연결과 프리셋 그대로)',
         limits: `${maxTokens} / ${Math.max(10, st.timeoutSec)}초`,
@@ -554,9 +591,9 @@ async function runGhostpen(mode) {
         // 결과는 항상 입력창에 넣고, 확인된 사실과 추정을 나눠 기록
         go('결과 검증');
         const end = classifyEnd(p, maxTokens);
-        const short = minC > 0 && out.length < minC * 0.8;
+        const short = minC > 0 && out.length < minC * 0.8; // 권장보다 많이 짧음 (v0.10.0: 정상 기록의 참고 한 줄로만 쓰고 경고·끊김 판정에는 쓰지 않음)
         const endsClean = /[.?!…~。！？)\]」』”’"'*_>]$/.test(out.replace(/\s+$/, '')); // 글이 마무리 부호(. ? ! … 닫는 따옴표·괄호 등)로 끝났는지
-        const cut = short && !endsClean; // 짧고 마무리 부호 없이 끝남 = 중간에 끊겼을 가능성. 짧아도 문장이 제대로 끝났으면 경고하지 않음 (분량은 권장일 뿐이라 짧게 쓰는 경우가 많음)
+        const cut = end.kind === 'unknown' && !endsClean; // v0.10.0: 종료 사유가 없을 때만 봄. 마무리 부호 없이 끝남 = 중간에 끊겼을 가능성 (글 길이는 보지 않음)
         const quoted = request ? [] : extractQuoted(input); // 요청이 있으면 대사 변경이 의도일 수 있어 검사하지 않음
         const changed = quoted.filter(q => !out.includes(q.slice(1, -1))); // 따옴표 종류가 바뀐 것(" → “ ”)은 손상으로 보지 않음. 대사 내용은 기록하지 않고 개수만 남김
         const lastQuoteMissing = quoted.length > 0 && changed.includes(quoted[quoted.length - 1]);
@@ -575,11 +612,11 @@ async function runGhostpen(mode) {
         } else if (end.kind === 'unknown') {
             facts.push('API 응답에서 종료 사유를 찾지 못했어요');
             if (cut) {
-                facts.push(`결과 ${out.length}자로 권장 최소 ${minC}자보다 많이 짧고, 마무리 부호 없이 끝났어요`);
+                facts.push(`결과 ${out.length}자가 마무리 부호 없이 끝났어요`);
                 guess.push('출력 토큰 상한(추론 토큰 포함)에 걸려 잘렸을 가능성이 있지만 확정할 수 없어요');
-            } else if (short) facts.push(`결과 ${out.length}자로 권장 최소 ${minC}자보다 짧지만 문장은 정상적으로 끝났어요 (분량은 권장일 뿐이라 경고하지 않아요)`);
-            else facts.push('결과 길이는 정상 범위라 잘렸는지는 확인할 수 없어요');
-        } else if (short) facts.push('정상 종료 신호를 받았지만 권장 분량보다 많이 짧아요');
+            } else facts.push('종료 사유는 없지만 글이 마무리 부호로 끝나서, 잘렸다는 근거는 없어요');
+        }
+        if (short && !cut && (end.kind === 'ok' || end.kind === 'unknown')) facts.push(`결과 ${out.length}자로 권장 최소 ${minC}자보다 많이 짧아요 (분량은 권장일 뿐이라 경고하지 않아요)`); // v0.10.0: 짧음은 경고 없이 정상 기록에만 한 줄
         if (lastQuoteMissing && (end.kind === 'length' || (end.kind === 'unknown' && cut))) guess.push('마지막 대사가 빠진 것은 글이 중간에 끝난 결과일 수 있어요');
         if (facts.length) rec.fact = facts.join(' / ');
         if (guess.length) rec.guess = guess.join(' / ');
@@ -1074,6 +1111,24 @@ function syncLengthUI(root) {
     root.find('[data-lenp]').each(function () { $(this).toggleClass('gpen-on', $(this).data('lenp') === m); });
 }
 
+/* v0.10.0 대필 규칙: 금지어·상시 요청 목록 (항목 = { id, text, on }) */
+const RULE_LISTS = {
+    banned: { placeholder: '금지어 입력 (쉼표로 여러 개 한 번에)' },
+    standing: { placeholder: '상시 요청 한 가지를 입력' },
+};
+const newItemId = () => 'i' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+function ruleItemsHtml(key) {
+    const arr = S()[key];
+    if (!arr.length) return '<div class="gpen-muted gpen-item-empty">아직 없어요</div>';
+    return arr.map(it => `<div class="gpen-item ${it.on ? '' : 'gpen-item-off'}" data-id="${esc(it.id)}"><span class="gpen-handle" title="끌어서 순서 바꾸기"><i class="fa-solid fa-grip-vertical"></i></span><span class="gpen-item-text">${esc(it.text)}</span><button type="button" class="gpen-btn gpen-item-tog ${it.on ? 'gpen-on' : ''}" data-itog>${it.on ? '켜짐' : '꺼짐'}</button><button type="button" class="gpen-btn gpen-item-del" data-idel title="삭제"><i class="fa-solid fa-trash"></i></button></div>`).join('');
+}
+function ruleListHtml(key) {
+    const input = key === 'banned'
+        ? `<input type="text" class="text_pole gpen-add-input" data-add-in="${key}" placeholder="${RULE_LISTS[key].placeholder}" autocomplete="off">`
+        : `<textarea class="text_pole gpen-add-input" rows="2" data-add-in="${key}" placeholder="${RULE_LISTS[key].placeholder}"></textarea>`;
+    return `<div class="gpen-list" data-list="${key}">${ruleItemsHtml(key)}</div><div class="gpen-addrow">${input}<button type="button" class="gpen-btn gpen-add-btn" data-add-btn="${key}" title="추가"><i class="fa-solid fa-plus"></i></button></div>`;
+}
+
 function renderPanel(root) {
     const st = S();
     const cm = ctx().extensionSettings.connectionManager;
@@ -1109,17 +1164,28 @@ function renderPanel(root) {
             <div class="gpen-field gpen-inline"><label>최대</label>${step('maxChars', 50, 6000, 50, st.maxChars)}</div>
           </details>
 
+          <div class="gpen-section-title">${RULES_TITLE}</div>
+          <details class="gpen-fold" data-fold="ban" ${banOpen ? 'open' : ''}>
+            <summary>금지어</summary>
+            ${ruleListHtml('banned')}
+          </details>
+
+          <details class="gpen-fold" data-fold="std" ${stdOpen ? 'open' : ''}>
+            <summary>상시 요청</summary>
+            ${ruleListHtml('standing')}
+          </details>
+
+          <details class="gpen-fold" data-fold="punct" ${punctOpen ? 'open' : ''}>
+            <summary>문장 부호</summary>
+            <div class="gpen-row">${segBtn('punct', 'on', '켜기')}${segBtn('punct', 'off', '끄기')}</div>
+          </details>
+
           <div class="gpen-section-title">화면 설정</div>
           <div class="gpen-row">${[['place', '레이아웃'], ['deco', '아이콘 꾸미기']].map(([k, l]) => `<button type="button" class="gpen-btn gpen-seg gpen-opener ${iconPane === k ? 'gpen-on' : ''}" data-ipane="${k}"><span>${l}</span></button>`).join('')}</div>
           <div class="gpen-ipane" data-ipane-body="place" ${iconPane === 'place' ? '' : 'hidden'}><div class="gpen-row gpen-chipgrid">${[['row', '기본'], ['custom', '커스텀'], ['ded1', '전용1'], ['ded2', '전용2']].map(([v, l]) => `<button type="button" class="gpen-btn gpen-seg ${st.place === v ? 'gpen-on' : ''}" data-dplace="${v}"><span>${l}</span></button>`).join('')}</div><div class="gpen-row">${[['left', '왼쪽'], ['center', '가운데'], ['right', '오른쪽']].map(([v, l]) => `<button type="button" class="gpen-btn gpen-seg ${alignOf(st) === v ? 'gpen-on' : ''}" data-dalign="${v}"><span>${l}</span></button>`).join('')}</div></div>
           <div class="gpen-ipane" data-ipane-body="deco" ${iconPane === 'deco' ? '' : 'hidden'}><div class="gpen-deco-body">${decoHtml()}</div></div>
 
           <div class="gpen-section-title">추가 설정</div>
-          <details class="gpen-fold" data-fold="punct" ${punctOpen ? 'open' : ''}>
-            <summary>문장 부호</summary>
-            <div class="gpen-row">${segBtn('punct', 'on', '켜기')}${segBtn('punct', 'off', '끄기')}</div>
-          </details>
-
           <details class="gpen-fold" data-fold="dir" ${dirOpen ? 'open' : ''}>
             <summary>방향 지시</summary>
             <div class="gpen-row">${segBtn('sendDir', 'on', '켜기')}${segBtn('sendDir', 'off', '끄기')}</div>
@@ -1179,9 +1245,64 @@ function renderPanel(root) {
     });
     root.on('click.gpen', '.gpen-fold > summary', function () { // 접이식 칸마다 펼침 상태를 따로 기억 (화면을 다시 그려도 유지)
         const open = !$(this).parent().prop('open'), f = $(this).parent().attr('data-fold');
-        if (f === 'dir') dirOpen = open; else if (f === 'gen') genOpen = open; else if (f === 'punct') punctOpen = open; else lenOpen = open;
+        if (f === 'dir') dirOpen = open; else if (f === 'gen') genOpen = open; else if (f === 'punct') punctOpen = open; else if (f === 'ban') banOpen = open; else if (f === 'std') stdOpen = open; else lenOpen = open;
     });
     root.on('change.gpen', 'select[data-k]', function () { S()[$(this).data('k')] = this.value; save(); });
+
+    /* v0.10.0 대필 규칙 목록: 추가 / 켜기·끄기 / 삭제 / 손잡이로 끌어서 순서 바꾸기 */
+    const refreshRuleList = key => root.find(`[data-list="${key}"]`).html(ruleItemsHtml(key));
+    const addRuleItems = key => {
+        const inp = root.find(`[data-add-in="${key}"]`);
+        const parts = key === 'banned' ? String(inp.val() ?? '').split(/[,，、\n]+/) : [String(inp.val() ?? '')]; // 금지어는 쉼표로 여러 개를 한 번에 추가
+        const arr = S()[key];
+        let added = 0;
+        for (let t of parts) {
+            t = t.replace(/\s+/g, ' ').trim(); // 줄바꿈은 공백 한 칸으로
+            if (!t) continue;
+            if (key === 'banned' && arr.some(i => i.text === t)) continue; // 같은 금지어는 한 번만
+            arr.push({ id: newItemId(), text: t, on: true }); added++;
+        }
+        if (!added) return;
+        save(); inp.val(''); refreshRuleList(key);
+    };
+    root.on('click.gpen', '[data-add-btn]', function () { addRuleItems($(this).attr('data-add-btn')); });
+    root.on('keydown.gpen', 'input[data-add-in]', function (e) { // 한글 입력 중 엔터(글자 확정)는 추가로 보지 않음
+        if (e.key === 'Enter' && !e.originalEvent?.isComposing && e.keyCode !== 229) { e.preventDefault(); addRuleItems($(this).attr('data-add-in')); }
+    });
+    const ruleOf = el => { const row = $(el).closest('.gpen-item'); const key = row.closest('[data-list]').attr('data-list'); return { row, key, item: S()[key]?.find(i => i.id === row.attr('data-id')) }; };
+    root.on('click.gpen', '[data-itog]', function () {
+        const { row, item } = ruleOf(this); if (!item) return;
+        item.on = !item.on; save();
+        row.toggleClass('gpen-item-off', !item.on);
+        $(this).toggleClass('gpen-on', item.on).text(item.on ? '켜짐' : '꺼짐');
+    });
+    root.on('click.gpen', '[data-idel]', function () {
+        const { key, item } = ruleOf(this); if (!item) return;
+        S()[key] = S()[key].filter(i => i !== item); save(); refreshRuleList(key);
+    });
+    root.on('pointerdown.gpen', '.gpen-handle', function (e) { // 손잡이를 잡았을 때만 끌림 (목록 스크롤과 안 겹치게). 끄는 항목은 DOM에서 빼지 않고 주변 항목을 옮겨 순서를 바꿈
+        if (e.button > 0) return;
+        const el = $(this).closest('.gpen-item')[0], list = $(el).closest('[data-list]'), key = list.attr('data-list');
+        if (!el || !key) return;
+        e.preventDefault();
+        $(el).addClass('gpen-dragging');
+        const move = ev => {
+            const y = (ev.originalEvent || ev).clientY;
+            const items = list.children('.gpen-item').get();
+            let cur = items.indexOf(el), target = 0;
+            for (const it of items) { if (it === el) continue; const r = it.getBoundingClientRect(); if (y > r.top + r.height / 2) target++; }
+            while (cur > target) { el.after(el.previousElementSibling); cur--; }
+            while (cur < target) { el.before(el.nextElementSibling); cur++; }
+        };
+        const end = () => {
+            $(document).off('.gpendrag');
+            $(el).removeClass('gpen-dragging');
+            const arr = S()[key], byId = new Map(arr.map(i => [i.id, i]));
+            const next = list.children('.gpen-item').map((i, n) => byId.get(n.getAttribute('data-id'))).get().filter(Boolean);
+            if (next.length === arr.length) { S()[key] = next; save(); }
+        };
+        $(document).on('pointermove.gpendrag', move).on('pointerup.gpendrag pointercancel.gpendrag', end);
+    });
     const refreshDeco = () => root.find('.gpen-deco-body').html(decoHtml());
     const refreshPreview = () => root.find('.gpen-deco-preview .gpen-icon').attr('style', iconStyle(decoSel) + 'cursor:default').html(iconInner(decoSel));
     const warn = msg => { try { window.toastr?.warning(msg); } catch { /* 무시 */ } };
