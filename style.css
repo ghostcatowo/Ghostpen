@@ -270,7 +270,10 @@
     overflow-y: auto;
     overflow-x: hidden;
     -webkit-overflow-scrolling: touch;
-    padding-right: 4px;
+    padding: 8px;
+    border: 1px solid var(--SmartThemeBorderColor);
+    border-radius: 12px;
+    box-sizing: border-box;
     scrollbar-width: none;
     -ms-overflow-style: none;
 }
