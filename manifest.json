@@ -1,11 +1,12 @@
 {
   "display_name": "고스트펜",
-  "loading_order": 10,
+  "loading_order": 99,
+  "generate_interceptor": "ghostpen_interceptor",
   "requires": [],
   "optional": [],
   "js": "index.js",
   "css": "style.css",
   "author": "ghostcatowo",
-  "version": "0.9",
+  "version": "0.10.3",
   "homePage": "https://github.com/ghostcatowo/Ghostpen"
 }
