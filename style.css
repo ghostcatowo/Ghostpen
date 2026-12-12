@@ -88,10 +88,10 @@
     box-sizing: border-box;
 }
 
-.gpen-settings {
+.gpen-drawer-body .gpen-settings {
     border: 1px solid var(--SmartThemeBorderColor);
     border-radius: 12px;
-    padding: 12px;
+    padding: 10px;
 }
 
 .gpen-tabs {
