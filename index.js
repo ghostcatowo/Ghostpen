@@ -1,6 +1,6 @@
-// Ghostpen v0.10.3 - SillyTavern 대필 확장 (버전을 올릴 때 이 주석과 아래 VERSION 두 곳을 같이 고칠 것)
+// Ghostpen v0.10.4 - SillyTavern 대필 확장 (버전을 올릴 때 이 주석과 아래 VERSION 두 곳을 같이 고칠 것)
 const MODULE = 'ghostpen';
-const VERSION = '0.10.3';
+const VERSION = '0.10.4';
 const RULES_TITLE = '대필 설정'; // v0.10.1: 섹션 이름을 '대필 규칙'에서 '대필 설정'으로 변경 (바꾸려면 여기만 고치면 됨)
 // 레이아웃을 추가할 때 고칠 곳: 여기 / buildBar의 레이아웃 분기와 클래스 지우기 / 설정 화면의 레이아웃 버튼 목록 / style.css의 #send_form.gpen-<값> 규칙
 const LAYOUTS = ['row', 'custom', 'ded1', 'ded2']; // 레이아웃 값 목록: row 기본 / custom 커스텀 / ded1 전용1(비행기 윗줄) / ded2 전용2(비행기 아랫줄). 목록에 없는 값은 'row'로 처리
@@ -26,7 +26,8 @@ const DEFAULTS = {
     recent: 5,
     profileId: '',        // '' = 선택 안 함
     timeoutSec: 120,
-    sendDir: 'on',        // 방향 지시: 전송한 메시지의 // 줄을 캐릭터 반응 지시로 쓸지 (on | off)
+    sendDir: 'on',        // 응답 방향 지시: 전송한 메시지의 // 줄을 캐릭터 반응 지시로 쓸지 (on | off)
+    sheetRef: 'on',       // 캐릭터·페르소나 시트: 대필 시 캐릭터 설명과 페르소나를 포함할지 (on | off)
     punct: 'off',         // 문장 부호: 대필 결과에서 따옴표가 빠진 대사(" ")·속마음(' ')에 따옴표를 붙일지 (on | off). 1·3인칭·고정X 대필에만 적용, 캐릭터는 제외
     banned: [],           // v0.10.0 금지어 목록: [{ id, text, on }] 위에서부터 보이는 순서. 켜진 것만 대필 프롬프트에 들어감 (대필 3개 시점 전용)
     standing: [],         // v0.10.0 상시 요청 목록: [{ id, text, on }]. 켜진 것만 [Request]에 합쳐짐 (대필 3개 시점 전용)
@@ -38,7 +39,7 @@ const DEFAULTS = {
 const MAX_LOGS = 30, MAX_INFO = 1, MAX_CANCEL = 3; // v0.10.0: 정상 기록은 최신 1건, 취소 기록은 최근 3건만 보관 (경고·실패 기록이 밀려나지 않게)
 let curTab = 'set';
 let banOpen = false, stdOpen = false; // v0.10.0: 대필 규칙 접이식 칸 펼침 상태 (ban = 금지어 / std = 상시 요청)
-let lenOpen = false, dirOpen = false, genOpen = false, punctOpen = false; // 설정 접이식 칸 펼침 상태: lenOpen = 글자 수 / dirOpen = 방향 지시 / genOpen = 생성 옵션 / punctOpen = 문장 부호
+let lenOpen = false, dirOpen = false, sheetOpen = false, genOpen = false, punctOpen = false; // 설정 접이식 칸 펼침 상태: lenOpen = 글자 수 / dirOpen = 응답 방향 지시 / sheetOpen = 캐릭터·페르소나 시트 / genOpen = 생성 옵션 / punctOpen = 문장 부호
 let lastOriginal = null; // 직전 원문 (메모리에만 보관)
 let origKind = ''; // 원문의 종류: 'ghost'(대필) | 'char'(캐릭터) | 'dir'(방향 지시). char·dir 원문은 전송·생성 시작으로 지우지 않고, 응답이 온 뒤 그다음 새 응답이 올 때 지움 (dir은 스와이프·재생성을 응답으로 세지 않음)
 let respSeen = 0; // (예비) 응답 위치 번호를 못 받는 환경에서만 쓰는 응답 수
@@ -290,8 +291,10 @@ function buildMessages(input, mode, st, request = '', subInput = null) {
     const banned = activeTexts(st.banned), standing = activeTexts(st.standing); // v0.10.0: 대필 전용 (캐릭터는 buildMessages를 쓰지 않음)
     const reqAll = composeRequest(request, standing);
     const beforeDraft = [
-        `[Character description: ${ch?.name || c.name2 || ''}]\n${ch?.description || '(none)'}`,
-        `[Persona of {{user}}: ${c.name1 || ''}]\n${persona || '(none)'}`,
+        ...(st.sheetRef !== 'off' ? [
+            `[Character description: ${ch?.name || c.name2 || ''}]\n${ch?.description || '(none)'}`,
+            `[Persona of {{user}}: ${c.name1 || ''}]\n${persona || '(none)'}`,
+        ] : []),
         `[Recent chat]\n${recent || '(none)'}`,
         PERSPECTIVE[mode],
         ...(st.punct === 'on' ? [PUNCTUATION] : []),
@@ -502,7 +505,7 @@ async function runGhostpen(mode) {
     // 기록 틀에 채울 값 (공통 틀은 formatLog 참고. 비어 있으면 '해당 없음'으로 표시됨)
     const nBan = activeTexts(st.banned).length, nStd = activeTexts(st.standing).length; // v0.10.0: 기록에 쓸 켜진 금지어·상시 요청 개수
     const rec = {
-        modeText: `${mode === 'unified' ? `${MODE.unified.label} (${MODE[pick].label})` : MODE[mode].label} / ${INT_LABEL[st.intensity]}${st.punct === 'on' ? ' / 문장 부호 켬' : ''}${nBan ? ` / 금지어 ${nBan}개` : ''}${nStd ? ` / 상시 요청 ${nStd}개` : ''}`,
+        modeText: `${mode === 'unified' ? `${MODE.unified.label} (${MODE[pick].label})` : MODE[mode].label} / ${INT_LABEL[st.intensity]}${st.punct === 'on' ? ' / 문장 부호 켬' : ''}${st.sheetRef === 'off' ? ' / 시트 끔' : ''}${nBan ? ` / 금지어 ${nBan}개` : ''}${nStd ? ` / 상시 요청 ${nStd}개` : ''}`,
         inputText: `${input.length}자 / 요청 줄 ${request ? '있음' : '없음'}`,
         source: conn.kind === 'profile' ? `프로필: ${conn.profile?.name || '찾을 수 없음'}` : '선택 안 함 (지금 사용 중인 연결과 프리셋 그대로)',
         limits: `${maxTokens} / ${Math.max(10, st.timeoutSec)}초`,
@@ -1203,8 +1206,13 @@ function renderPanel(root) {
 
           <div class="gpen-section-title">추가 설정</div>
           <details class="gpen-fold" data-fold="dir" ${dirOpen ? 'open' : ''}>
-            <summary>방향 지시</summary>
+            <summary>응답 방향 지시</summary>
             <div class="gpen-row">${segBtn('sendDir', 'on', '켜기')}${segBtn('sendDir', 'off', '끄기')}</div>
+          </details>
+
+          <details class="gpen-fold" data-fold="sheet" ${sheetOpen ? 'open' : ''}>
+            <summary>캐릭터·페르소나 시트</summary>
+            <div class="gpen-row">${segBtn('sheetRef', 'on', '켜기')}${segBtn('sheetRef', 'off', '끄기')}</div>
           </details>
 
           <details class="gpen-fold" data-fold="gen" ${genOpen ? 'open' : ''}>
@@ -1261,7 +1269,7 @@ function renderPanel(root) {
     });
     root.on('click.gpen', '.gpen-fold > summary', function () { // 접이식 칸마다 펼침 상태를 따로 기억 (화면을 다시 그려도 유지)
         const open = !$(this).parent().prop('open'), f = $(this).parent().attr('data-fold');
-        if (f === 'dir') dirOpen = open; else if (f === 'gen') genOpen = open; else if (f === 'punct') punctOpen = open; else if (f === 'ban') banOpen = open; else if (f === 'std') stdOpen = open; else lenOpen = open;
+        if (f === 'dir') dirOpen = open; else if (f === 'sheet') sheetOpen = open; else if (f === 'gen') genOpen = open; else if (f === 'punct') punctOpen = open; else if (f === 'ban') banOpen = open; else if (f === 'std') stdOpen = open; else lenOpen = open;
     });
     root.on('change.gpen', 'select[data-k]', function () { S()[$(this).data('k')] = this.value; save(); });
 
@@ -1449,7 +1457,7 @@ async function openPopup() {
 
 function addWandItem() {
     if ($('#ghostpen_wand').length) return;
-    const item = $('<div id="ghostpen_wand" class="list-group-item flex-container flexGap5"><div class="extensionsMenuExtensionButton fa-solid fa-pen-nib"></div><span>고스트펜</span></div>');
+    const item = $('<div id="ghostpen_wand" class="list-group-item flex-container flexGap5"><div class="extensionsMenuExtensionButton fa-solid fa-ghost"></div><span>고스트펜</span></div>');
     item.on('click', () => { $('#extensionsMenu').hide(); openPopup(); });
     $('#extensionsMenu').append(item);
 }
@@ -1457,7 +1465,7 @@ function addWandItem() {
 function addDrawer() {
     if ($('#ghostpen_drawer').length) return;
     const html = $(`<div id="ghostpen_drawer" class="extension_container"><div class="inline-drawer">
-      <div class="inline-drawer-toggle inline-drawer-header"><b><i class="fa-solid fa-pen-nib"></i> 고스트펜</b><div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div></div>
+      <div class="inline-drawer-toggle inline-drawer-header"><b><i class="fa-solid fa-ghost"></i> 고스트펜</b><div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div></div>
       <div class="inline-drawer-content"><div class="gpen-drawer-body"></div></div></div></div>`);
     $('#extensions_settings2').append(html);
     const body = html.find('.gpen-drawer-body');
