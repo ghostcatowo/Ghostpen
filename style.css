@@ -270,7 +270,7 @@
     overflow-y: auto;
     overflow-x: hidden;
     -webkit-overflow-scrolling: touch;
-    padding: 8px;
+    padding: 10px 8px;
     border: 1px solid var(--SmartThemeBorderColor);
     border-radius: 12px;
     box-sizing: border-box;
@@ -279,6 +279,10 @@
 }
 
 .gpen-popwrap::-webkit-scrollbar { width: 0; height: 0; display: none; }
+.popup:has(.gpen-popwrap) { padding: 10px 8px; }
+.popup:has(.gpen-popwrap) .popup-body,
+.popup:has(.gpen-popwrap) .popup-content { padding: 4px 2px; }
+.popup:has(.gpen-popwrap) .popup-controls { margin-top: 8px; }
 .popup:has(.gpen-popwrap),
 .popup:has(.gpen-popwrap) * { scrollbar-width: none; }
 .popup:has(.gpen-popwrap) *::-webkit-scrollbar { width: 0; height: 0; display: none; }
