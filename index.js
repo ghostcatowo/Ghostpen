@@ -1,14 +1,6 @@
-// Ghostpen v0.10.2 - SillyTavern 대필 확장 (버전을 올릴 때 이 주석과 아래 VERSION 두 곳을 같이 고칠 것)
-// v0.10.0 변경: ① 설정에 '대필 규칙' 섹션 추가 (금지어·상시 요청 목록 + 문장 부호를 추가 설정에서 옮김, 대필 3개 시점에만 적용·캐릭터는 그대로)
-//               ② 기록 보관: 정상 1건 / 취소 3건 (경고·오류는 기존대로 보관)
-// v0.10.2 변경: 금지어·상시 요청 순서 바꾸기를 화살표에서 다시 손잡이(⠿)로 교체. 손잡이를 잡으면 항목이 손가락/마우스를 따라 움직이고 나머지 항목이 부드럽게 비켜서 자리를 만듦 (놓으면 제자리로 안착)
-//               빈 목록 문구('비어있음') 삭제 / 입력칸 예시 문구 변경 (금지어: 예: 429 죽어 또는 깡계, 돌리도 / 상시 요청: 예: 고스트를 사랑한다고 말해)
-// v0.10.1 변경: 섹션 이름 '대필 설정' / 화면 설정을 분량 바로 아래로 이동(순서: 분량 → 화면 설정 → 대필 설정 → 추가 설정)
-//               금지어·상시 요청 목록 화면 수정: 입력칸·추가 버튼(+ 추가)이 위, 목록은 그 아래로 쌓임 / 끌기 손잡이 대신 위·아래 화살표 / 켜기·끄기는 토글 / 토글·휴지통은 테두리 없이 작게 / 빈 목록 문구 '비어있음' / 입력칸 예시 문구
-//               style.css: 전체 복사·지우기 버튼을 원문 복원 버튼과 같은 크기로 맞춤
-//               ③ 끊김 판정에서 '권장보다 짧음' 조건 제거 (종료 사유가 없을 땐 마무리 부호로 끝났는지만 봄). 짧음은 정상 기록의 참고 한 줄로만 남김
+// Ghostpen v0.10.3 - SillyTavern 대필 확장 (버전을 올릴 때 이 주석과 아래 VERSION 두 곳을 같이 고칠 것)
 const MODULE = 'ghostpen';
-const VERSION = '0.10.2';
+const VERSION = '0.10.3';
 const RULES_TITLE = '대필 설정'; // v0.10.1: 섹션 이름을 '대필 규칙'에서 '대필 설정'으로 변경 (바꾸려면 여기만 고치면 됨)
 // 레이아웃을 추가할 때 고칠 곳: 여기 / buildBar의 레이아웃 분기와 클래스 지우기 / 설정 화면의 레이아웃 버튼 목록 / style.css의 #send_form.gpen-<값> 규칙
 const LAYOUTS = ['row', 'custom', 'ded1', 'ded2']; // 레이아웃 값 목록: row 기본 / custom 커스텀 / ded1 전용1(비행기 윗줄) / ded2 전용2(비행기 아랫줄). 목록에 없는 값은 'row'로 처리
@@ -285,17 +277,19 @@ function composeRequest(once, standing) {
     return once ? `${STANDING_HEAD}\n${list}\n\n${ONCE_HEAD}\n${once}` : `${STANDING_HEAD}\n${list}`;
 }
 
-function buildMessages(input, mode, st, request = '') {
+function buildMessages(input, mode, st, request = '', subInput = null) {
     const c = ctx();
     const ch = (c.characterId !== undefined && c.characters) ? c.characters[c.characterId] : null;
     const persona = c.powerUserSettings?.persona_description || '';
     const recentN = Math.max(0, Number(st.recent) || 0); // 0이면 채팅을 보내지 않음 (slice(-0)은 전체를 가져오므로 따로 처리)
     const recent = (c.chat || []).filter(m => !m.is_system && m.mes).slice(recentN ? -recentN : Infinity)
         .map(m => `${m.name}: ${m.mes}`).join('\n\n');
-    const hasInput = !!input.trim();
+    const sub = t => c.substituteParams ? c.substituteParams(t) : t;
+    const draftText = subInput !== null ? subInput : sub(input);
+    const hasInput = !!draftText.trim();
     const banned = activeTexts(st.banned), standing = activeTexts(st.standing); // v0.10.0: 대필 전용 (캐릭터는 buildMessages를 쓰지 않음)
     const reqAll = composeRequest(request, standing);
-    const parts = [
+    const beforeDraft = [
         `[Character description: ${ch?.name || c.name2 || ''}]\n${ch?.description || '(none)'}`,
         `[Persona of {{user}}: ${c.name1 || ''}]\n${persona || '(none)'}`,
         `[Recent chat]\n${recent || '(none)'}`,
@@ -305,13 +299,15 @@ function buildMessages(input, mode, st, request = '') {
         INTENSITY[st.intensity] || INTENSITY.mid,
         ...(hasInput ? [] : [EMPTY_INSTRUCTION]),
         `[Length]\n- ${st.minChars} to ${st.maxChars} characters, including spaces.\n- If there is a draft, do not add new events or dialogue.\n- Reach the length by describing in concrete detail the process, sensation, setting, atmosphere, and emotion of the actions that are already there. Do not repeat the same content.`,
-        `<draft>\n${hasInput ? input : ''}\n</draft>`,
-        ...(reqAll ? [`${REQUEST_INSTRUCTION}\n<request>\n${reqAll}\n</request>`] : []),
     ];
-    const sub = t => c.substituteParams ? c.substituteParams(t) : t;
+    const userChunks = [
+        sub(beforeDraft.join('\n\n')),
+        `<draft>\n${hasInput ? draftText : ''}\n</draft>`,
+        ...(reqAll ? [sub(`${REQUEST_INSTRUCTION}\n<request>\n${reqAll}\n</request>`)] : []),
+    ];
     return [
         { role: 'system', content: sub(SYSTEM_PROMPT.replace(PRIORITY_LINE, priorityLine(st.punct === 'on', banned.length > 0))) },
-        { role: 'user', content: sub(parts.join('\n\n')) },
+        { role: 'user', content: userChunks.join('\n\n') },
     ];
 }
 
@@ -554,7 +550,8 @@ async function runGhostpen(mode) {
         if (conn.resolveError) throw conn.resolveError;
         if (conn.missing) throw fail('선택한 연결 프로필을 찾을 수 없어요. 프로필이 삭제됐을 수 있어요. 설정에서 다시 고르거나 "선택 안 함"으로 바꿔 주세요.', '연결 프로필 없음');
         go('요청 구성');
-        const messages = buildMessages(input, pick, st, request);
+        const subInput = c.substituteParams ? c.substituteParams(input) : input;
+        const messages = buildMessages(input, pick, st, request, subInput);
         rec.request = `메시지 ${messages.length}개 / 시스템 ${messages[0].content.length}자 / 사용자 ${messages[1].content.length}자`;
 
         let res;
@@ -599,7 +596,7 @@ async function runGhostpen(mode) {
         const short = minC > 0 && out.length < minC * 0.8; // 권장보다 많이 짧음 (v0.10.0: 정상 기록의 참고 한 줄로만 쓰고 경고·끊김 판정에는 쓰지 않음)
         const endsClean = /[.?!…~。！？)\]」』”’"'*_>]$/.test(out.replace(/\s+$/, '')); // 글이 마무리 부호(. ? ! … 닫는 따옴표·괄호 등)로 끝났는지
         const cut = end.kind === 'unknown' && !endsClean; // v0.10.0: 종료 사유가 없을 때만 봄. 마무리 부호 없이 끝남 = 중간에 끊겼을 가능성 (글 길이는 보지 않음)
-        const quoted = request ? [] : extractQuoted(input); // 요청이 있으면 대사 변경이 의도일 수 있어 검사하지 않음
+        const quoted = request ? [] : extractQuoted(subInput); // 요청이 있으면 대사 변경이 의도일 수 있어 검사하지 않음
         const changed = quoted.filter(q => !out.includes(q.slice(1, -1))); // 따옴표 종류가 바뀐 것(" → “ ”)은 손상으로 보지 않음. 대사 내용은 기록하지 않고 개수만 남김
         const lastQuoteMissing = quoted.length > 0 && changed.includes(quoted[quoted.length - 1]);
         rec.quote = request ? '해당 없음 (요청 줄이 있어 검사 안 함)' : !quoted.length ? '해당 없음 (원문에 따옴표 대사 없음)'
@@ -687,16 +684,22 @@ function failToast(msg) {
     toastr.error(msg)?.css({ 'border-radius': '14px', 'background-color': 'var(--SmartThemeBlurTintColor)', 'background-image': 'none', color: 'var(--SmartThemeBodyColor)', border: '1px solid var(--SmartThemeBorderColor)' });
 }
 let pendingDir = null; // 채팅 완성: 프롬프트가 만들어지는 순간 맨 끝에 붙일 방향 지시 (붙이면 비움)
+let genType = '';
+globalThis.ghostpen_interceptor = function (_chat, _contextSize, _abort, type) {
+    genType = type || '';
+};
 const dirEvent = () => ctx().event_types?.CHAT_COMPLETION_PROMPT_READY;
 function dirUnhook() { try { const es = ctx().eventSource; (es.removeListener || es.off).call(es, dirEvent(), dirHook); } catch { /* 무시 */ } }
 function dirHook(data) { // 모델로 보내기 직전의 프롬프트 맨 끝에 유저 메시지로 한 번만 추가
     if (!pendingDir || data?.dryRun || !Array.isArray(data?.chat)) return;
+    if (['quiet', 'impersonate'].includes(genType)) return;
     data.chat.push({ role: 'user', content: pendingDir });
     pendingDir = null; dirUnhook();
     diagPrompt(data); // 붙인 뒤의 프롬프트로 진단
 }
 async function setDirection(text) {
     const c = ctx();
+    if (text) genType = '';
     if (c.mainApi === 'openai' && dirEvent() && c.eventSource) {
         dirUnhook(); pendingDir = text || null;
         if (text) c.eventSource.on(dirEvent(), dirHook);
@@ -737,6 +740,7 @@ async function applySendDirection(id) { // 방향 지시: 보낸 메시지에서
         try { c.updateMessageBlock?.(id, msg); } catch { /* 무시 */ }
         await setDirection(c.substituteParams ? c.substituteParams(directionText(request)) : directionText(request));
         keptReq = request; keptFor = id; // 재시도·재생성·스와이프용으로 기억
+        try { await c.saveChat?.(); } catch { /* 무시 */ }
         return true;
     } catch (e) { logDirectionFail('보낸 메시지의 // 줄 주입', e); return false; }
 }
@@ -758,6 +762,7 @@ function restoreIfEmpty() { // 입력칸이 비어 있을 때만 초안을 되�
     if (lastOriginal !== null && !document.getElementById('send_textarea').value) restoreOriginal();
 }
 function endCharacter(how) { // 응답 생성이 끝나거나 중지되면 쪽지를 빼고 일반 상태로 (원문은 복원용으로 남김)
+    if (how === '정상' && pendingDir && ['quiet', 'impersonate'].includes(genType)) return;
     clearDirection();
     if (run?.char) { const m = run.mode; run = null; setBusy(m, false); }
     diagFinish(how);
@@ -867,6 +872,10 @@ function diagFinish(how, why = '') { // how: 정상 / 중지 / 취소 / 채팅 �
     }, 600);
 }
 async function runCharacter(mode) {
+    if (document.getElementById('mes_stop')?.offsetParent) {
+        try { window.toastr?.warning('이미 응답을 생성하고 있어요.'); } catch { /* 무시 */ }
+        return;
+    }
     const ta = document.getElementById('send_textarea');
     const draft = ta.value;
     const empty = !draft.trim(); // 빈 초안이면 방향 지시 대신 캐릭터 시점 안내문을 넣음
@@ -1041,6 +1050,7 @@ function decoHtml() {
 const LONG_PRESS_MS = 500;
 function closePickMenu() { $('#gpen_pickmenu').remove(); $(document).off('.gpenpick'); }
 function openPickMenu(anchor) {
+    if (!anchor?.[0]?.isConnected) return;
     closePickMenu();
     const cur = unifiedKey(S());
     const menu = $(`<div id="gpen_pickmenu" role="menu">${['first', 'third', 'keep', 'character'].map(k =>
@@ -1080,6 +1090,7 @@ function buildBar() {
     bar.children('.gpen-icon').remove(); // 우리 아이콘만 교체 (다른 확장이 줄 안에 붙인 것은 지우지 않음)
     const active = Object.entries(MODE).filter(([, v]) => st[v.flag]);
     if (!active.length) { // 아이콘을 모두 끄면 숨김
+        $('#send_form').removeClass('gpen-custom gpen-ded1 gpen-ded2');
         if (bar.length && !bar.children().length) bar.remove();
         updateRestoreUI(); return;
     }
@@ -1399,25 +1410,32 @@ function renderPanel(root) {
         S().icons = {}; save(); buildBar(); refreshDeco();
     });
     root.on('click.gpen', '.gpen-restore-btn', restoreOriginal);
-    root.on('click.gpen', '.gpen-copy-one', async function () {
+    const copyText = async (t, btn, label) => {
+        let ok = false;
+        try { await navigator.clipboard.writeText(t); ok = true; }
+        catch {
+            const ta = document.createElement('textarea');
+            ta.value = t;
+            ta.setAttribute('readonly', '');
+            ta.style.cssText = 'position:fixed;opacity:0;pointer-events:none;';
+            (btn[0]?.parentElement || document.body).appendChild(ta);
+            ta.focus();
+            ta.select();
+            ta.setSelectionRange(0, t.length);
+            try { ok = document.execCommand('copy'); } catch { ok = false; }
+            ta.remove();
+        }
+        btn.find('i').attr('class', ok ? 'fa-solid fa-check' : 'fa-solid fa-xmark');
+        btn.find('span').text(ok ? '복사됨' : '복사 실패');
+        setTimeout(() => { btn.find('i').attr('class', 'fa-solid fa-copy'); btn.find('span').text(label); }, 1500);
+    };
+    root.on('click.gpen', '.gpen-copy-one', function () {
         const l = S().logs[Number($(this).data('i'))];
-        if (!l) return;
-        const t = formatLog(l);
-        try { await navigator.clipboard.writeText(t); }
-        catch { const ta = document.createElement('textarea'); ta.value = t; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); }
-        const btn = $(this);
-        btn.find('i').attr('class', 'fa-solid fa-check'); btn.find('span').text('복사됨');
-        setTimeout(() => { btn.find('i').attr('class', 'fa-solid fa-copy'); btn.find('span').text('이 기록 복사'); }, 1500);
+        if (l) copyText(formatLog(l), $(this), '이 기록 복사');
     });
-    root.on('click.gpen', '.gpen-copy-all', async function () {
+    root.on('click.gpen', '.gpen-copy-all', function () {
         const logs = S().logs;
-        if (!logs.length) return;
-        const t = `Ghostpen v${VERSION} 기록 ${logs.length}건\n\n${logs.map(formatLog).join('\n\n')}`;
-        try { await navigator.clipboard.writeText(t); }
-        catch { const ta = document.createElement('textarea'); ta.value = t; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); }
-        const btn = $(this);
-        btn.find('i').attr('class', 'fa-solid fa-check'); btn.find('span').text('복사됨');
-        setTimeout(() => { btn.find('i').attr('class', 'fa-solid fa-copy'); btn.find('span').text('전체 복사'); }, 1500);
+        if (logs.length) copyText(`Ghostpen v${VERSION} 기록 ${logs.length}건\n\n${logs.map(formatLog).join('\n\n')}`, $(this), '전체 복사');
     });
     root.on('click.gpen', '.gpen-clear', () => { S().logs = []; save(); refreshLogViews(); });
 }
@@ -1471,6 +1489,9 @@ jQuery(() => {
             if (Number.isNaN(idx) || firstRespIdx < 0) { if (++respSeen >= 2) clearOriginal(); return; } // 위치를 모르면 예전 방식(응답 수)
             if (idx > firstRespIdx) clearOriginal();
         });
+        on('MESSAGE_DELETED', () => {
+            if (lastOriginal !== null && origKind !== 'ghost' && firstRespIdx >= 0) firstRespIdx = Math.min(firstRespIdx, (ctx().chat || []).length);
+        }, false);
         if (missing.length) { // 핵심 이벤트가 없으면 기능이 조용히 안 되므로 기록 (같은 내용은 한 건만 유지)
             S().logs = S().logs.filter(l => l.reason !== '이벤트 등록 실패' && l.title !== '이벤트 등록 실패');
             putSys('warn', '이벤트 등록 실패', { note: '오류 아님. 확장은 계속 실행되지만 원문 복원 정리·방향 지시 같은 일부 기능이 안 될 수 있어요. SillyTavern 버전을 확인해 보세요.', fact: `SillyTavern에서 찾지 못한 이벤트: ${missing.join(', ')}` });
