@@ -85,6 +85,13 @@
     text-align: left;
     width: 100%;
     min-width: min(100%, 320px);
+    box-sizing: border-box;
+}
+
+.gpen-drawer-body .gpen-settings {
+    border: 1px solid var(--SmartThemeBorderColor);
+    border-radius: 12px;
+    padding: 12px;
 }
 
 .gpen-tabs {
