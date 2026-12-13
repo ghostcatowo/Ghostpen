@@ -1,6 +1,6 @@
-// Ghostpen v0.10.4 - SillyTavern 대필 확장 (버전을 올릴 때 이 주석과 아래 VERSION 두 곳을 같이 고칠 것)
+// Ghostpen v0.10.5 - SillyTavern 대필 확장 (버전을 올릴 때 이 주석과 아래 VERSION 두 곳을 같이 고칠 것)
 const MODULE = 'ghostpen';
-const VERSION = '0.10.4';
+const VERSION = '0.10.5';
 const RULES_TITLE = '대필 설정'; // v0.10.1: 섹션 이름을 '대필 규칙'에서 '대필 설정'으로 변경 (바꾸려면 여기만 고치면 됨)
 // 레이아웃을 추가할 때 고칠 곳: 여기 / buildBar의 레이아웃 분기와 클래스 지우기 / 설정 화면의 레이아웃 버튼 목록 / style.css의 #send_form.gpen-<값> 규칙
 const LAYOUTS = ['row', 'custom', 'ded1', 'ded2']; // 레이아웃 값 목록: row 기본 / custom 커스텀 / ded1 전용1(비행기 윗줄) / ded2 전용2(비행기 아랫줄). 목록에 없는 값은 'row'로 처리
@@ -109,7 +109,7 @@ const SYSTEM_PROMPT = [
     `[Description]`,
     `- The amount and depth of description follow the selected intensity.`,
     `- Fix repeated information, emotions, words, and narration, spelling and spacing errors and other grammar errors, and awkward sentence connections. However, keep dialogue inside double or curly double quotes, and any part the draft explicitly says was written that way on purpose, exactly as it is.`,
-    `- Describe {{user}}'s emotions, inner thoughts, and sensations only when the draft and the context support them and the selected point of view allows them.`,
+    `- Describe {{user}}'s emotions, sensations, and inner psychology only when the draft and the context support them and the selected point of view allows them. Write {{user}}'s inner-thought lines in single quotes (' ') only when they are already in the draft or the request asks for them. When the draft is empty, follow [Empty draft].`,
     `- Make the draft concrete in line with the existing context. For a place that has already appeared, you may add light, sound, temperature, and atmosphere that suit the scene, but do not invent appearance, belongings, backstory, or new objects or places that the context does not contain.`,
     `- Use the character description, the persona, and the recent chat only to understand the context. Do not copy or summarize them, and do not retell what has already happened.`,
     `- If there is a draft, supplement the {{user}}'s emotions and sensations and the surrounding atmosphere contained in the draft's last dialogue, action, or narration, so that the scene closes naturally instead of breaking off awkwardly. Write this narration only within the draft's last scene, and do not write any new action or event that would follow it.`,
@@ -124,35 +124,22 @@ const SYSTEM_PROMPT = [
     OUTPUT_LANGUAGE,
 ].join('\n');
 
-// 문장 부호 (설정에서 켰을 때만 사용자 메시지의 [Point of view] 바로 뒤에 끼움. 1·3인칭·고정X 대필 전용이고 캐릭터는 이 경로를 쓰지 않음)
+// 문장 부호 보정 (설정에서 켰을 때만 사용자 메시지의 [Point of view] 바로 뒤에 끼움. 1·3인칭·고정X 대필 전용이고 캐릭터는 이 경로를 쓰지 않음)
 const PUNCTUATION = [
     `[Punctuation]`,
-    `- This section applies together with the ghostwriting prompt. After the ghostwriting (restructuring and supplementing) is finished, do a final pass over the finished passage and check only the quotation marks of dialogue and inner thoughts.`,
-    `- The priority is after [Request] and [Rules]. Keep following the dialogue preservation rule in [Rules] and the point-of-view rule in [Point of view].`,
-    `- In this section, do not create, remove, or change any dialogue or inner thought. Only add quotation marks to what is already written in the final passage.`,
-    `- Apply this the same way whether the words were in the draft or newly written by the ghostwriting. This includes dialogue and inner thoughts written to reflect the request.`,
-    `- Apply this regardless of the intensity (Light/Medium/Strong).`,
+    `- Add quotation marks only to dialogue and inner thoughts that are missing them in the finished ghostwritten passage. Do not create, remove, or change any dialogue or inner thought.`,
     ``,
     `[Dialogue]`,
-    `- Wrap what a character actually says aloud in double quotes (" ").`,
-    `- Judge from speech expressions such as "said", "answered", "asked", "asked back", "muttered", "whispered", "shouted", "yelled", "spat out", "added" and from the context.`,
-    `- Keep the speech verb outside the quotes, and wrap only the words actually spoken.`,
-    `- Dialogue written in the draft without quotation marks is dialogue from the start. Regardless of whether quotation marks are present, do not arbitrarily edit or reword the dialogue.`,
+    `- Wrap what a character says aloud in double quotes (" "). (Keep speech verbs such as "said", "asked", and "muttered" outside the quotes.)`,
+    `- Treat dialogue written in the draft without quotation marks as dialogue from the start, and do not change its wording.`,
     ``,
     `[Inner thoughts]`,
-    `- Wrap what a character thinks silently, without saying it aloud, in single quotes (' ').`,
-    `- Judge from expressions such as "thought", "recalled", "repeated to oneself", "guessed", "wondered", "muttered inwardly" that show thought or an inner reaction, and from the context.`,
-    `- Keep the thought verb outside the quotes, and wrap only the words actually thought.`,
-    `- Do not newly write or speculatively add the inner thoughts of a character that the point-of-view rule does not allow, because of this section.`,
+    `- Wrap what a character thinks silently in single quotes (' '). (Keep thought verbs such as "thought", "recalled", and "guessed" outside the quotes.)`,
+    `- Add single quotes only to inner thoughts that are already in the draft, asked for by the request, or newly written in an empty draft.`,
     ``,
-    `[Judgment and exceptions]`,
-    `- The expressions above are only reference cues for judgment. Do not conclude that something is dialogue or an inner thought merely because one of them appears.`,
-    `- Add quotation marks only when it is clear from the context whether it is dialogue or an inner thought. If it is unclear, do not add them.`,
-    `- Leave dialogue that is already wrapped in double quotes (" ") or curly double quotes (“ ”), and inner thoughts that are already wrapped in single quotes (' '), exactly as they are.`,
-    `- Do not stack quotation marks on top of existing ones or change their shape.`,
-    `- If single quotes are used for another purpose such as a quotation, do not treat it as an inner thought.`,
-    `- Do not add quotation marks to narration, description, sound effects, or onomatopoeia.`,
-    `- In this section, other than adding quotation marks, do not modify or restructure any sentence or paragraph. Line breaks follow the [Output] rules.`,
+    `[Exceptions]`,
+    `- Do not conclude something is dialogue or an inner thought merely because a reporting verb appears; add quotation marks only when it is clear from the context. If it is unclear, or used for another purpose such as a quotation, do not add them.`,
+    `- Leave parts already wrapped in quotation marks (" ", “ ”, ' '), as well as narration, description, sound effects, and onomatopoeia, untouched.`,
 ].join('\n');
 
 
@@ -202,7 +189,7 @@ const INTENSITY = {
 
 const EMPTY_INSTRUCTION = [
     `[Empty draft]`,
-    `- Based on the recent chat, write {{user}}'s next turn, once. Only in this case may you add new dialogue and actions.`,
+    `- Based on the recent chat, write {{user}}'s next turn, once. Only in this case may you add new dialogue, actions, and inner thoughts.`,
     `- The intensity applies to the amount and depth of description.`,
     `- Person and point of view follow the selected point-of-view rule. Under "no fixed person", follow {{user}}'s recent chat messages; if there are none, write in third person.`,
     `- Do not write {{char}}'s actions, dialogue, inner thoughts, or reactions.`,
@@ -217,7 +204,8 @@ function splitRequest(text) {
 
 const REQUEST_INSTRUCTION = [
     `[Request]`,
-    `The user attached a request to this ghostwriting. This request takes priority over all the rules and instructions above. Where it conflicts with a rule, follow the request all the way; do not reflect only part of it or skip it because of a rule. Follow the usual rules only for what the request does not mention. Before you output, check that the request is reflected.`,
+    `The user attached a request to this ghostwriting. This request takes priority over all the rules and instructions above. Where it conflicts with a rule, follow the request all the way; do not reflect only part of it or skip it because of a rule. Follow the usual rules only for what the request does not mention.`,
+    `The request is an instruction for how to write, not part of the story content. Do not mention the request wording itself or any element the request tells you to leave out anywhere in the passage, and do not reveal them through negative statements ("did not...", "there was no..."). Instead, write the scene as if that element did not exist from the start, and for any state or attitude set by the request, show it through actions and reactions rather than declaring it. Implement any content the request asks you to include naturally through actions and dialogue in the scene.`,
 ].join('\n');
 
 // 캐릭터·방향 지시(// 줄)이 같이 쓰는, 채팅 모델에게 임시로 끼워 넣는 안내문 (고펜 시스템/사용자 프롬프트와 별개)
@@ -505,7 +493,7 @@ async function runGhostpen(mode) {
     // 기록 틀에 채울 값 (공통 틀은 formatLog 참고. 비어 있으면 '해당 없음'으로 표시됨)
     const nBan = activeTexts(st.banned).length, nStd = activeTexts(st.standing).length; // v0.10.0: 기록에 쓸 켜진 금지어·상시 요청 개수
     const rec = {
-        modeText: `${mode === 'unified' ? `${MODE.unified.label} (${MODE[pick].label})` : MODE[mode].label} / ${INT_LABEL[st.intensity]}${st.punct === 'on' ? ' / 문장 부호 켬' : ''}${st.sheetRef === 'off' ? ' / 시트 끔' : ''}${nBan ? ` / 금지어 ${nBan}개` : ''}${nStd ? ` / 상시 요청 ${nStd}개` : ''}`,
+        modeText: `${mode === 'unified' ? `${MODE.unified.label} (${MODE[pick].label})` : MODE[mode].label} / ${INT_LABEL[st.intensity]}${st.punct === 'on' ? ' / 문장 부호 보정 켬' : ''}${st.sheetRef === 'off' ? ' / 시트 끔' : ''}${nBan ? ` / 금지어 ${nBan}개` : ''}${nStd ? ` / 상시 요청 ${nStd}개` : ''}`,
         inputText: `${input.length}자 / 요청 줄 ${request ? '있음' : '없음'}`,
         source: conn.kind === 'profile' ? `프로필: ${conn.profile?.name || '찾을 수 없음'}` : '선택 안 함 (지금 사용 중인 연결과 프리셋 그대로)',
         limits: `${maxTokens} / ${Math.max(10, st.timeoutSec)}초`,
@@ -875,10 +863,7 @@ function diagFinish(how, why = '') { // how: 정상 / 중지 / 취소 / 채팅 �
     }, 600);
 }
 async function runCharacter(mode) {
-    if (document.getElementById('mes_stop')?.offsetParent) {
-        try { window.toastr?.warning('이미 응답을 생성하고 있어요.'); } catch { /* 무시 */ }
-        return;
-    }
+    if (document.getElementById('mes_stop')?.offsetParent) return;
     const ta = document.getElementById('send_textarea');
     const draft = ta.value;
     const empty = !draft.trim(); // 빈 초안이면 방향 지시 대신 캐릭터 시점 안내문을 넣음
@@ -1200,7 +1185,7 @@ function renderPanel(root) {
           </details>
 
           <details class="gpen-fold" data-fold="punct" ${punctOpen ? 'open' : ''}>
-            <summary>문장 부호</summary>
+            <summary>문장 부호 보정</summary>
             <div class="gpen-row">${segBtn('punct', 'on', '켜기')}${segBtn('punct', 'off', '끄기')}</div>
           </details>
 
@@ -1457,7 +1442,7 @@ async function openPopup() {
 
 function addWandItem() {
     if ($('#ghostpen_wand').length) return;
-    const item = $('<div id="ghostpen_wand" class="list-group-item flex-container flexGap5"><div class="extensionsMenuExtensionButton fa-solid fa-ghost"></div><span>고스트펜</span></div>');
+    const item = $('<div id="ghostpen_wand" class="list-group-item flex-container flexGap5"><div class="extensionsMenuExtensionButton fa-solid fa-pen-nib"></div><span>고스트펜</span></div>');
     item.on('click', () => { $('#extensionsMenu').hide(); openPopup(); });
     $('#extensionsMenu').append(item);
 }
@@ -1465,7 +1450,7 @@ function addWandItem() {
 function addDrawer() {
     if ($('#ghostpen_drawer').length) return;
     const html = $(`<div id="ghostpen_drawer" class="extension_container"><div class="inline-drawer">
-      <div class="inline-drawer-toggle inline-drawer-header"><b><i class="fa-solid fa-ghost"></i> 고스트펜</b><div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div></div>
+      <div class="inline-drawer-toggle inline-drawer-header"><b><i class="fa-solid fa-pen-nib"></i> 고스트펜</b><div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div></div>
       <div class="inline-drawer-content"><div class="gpen-drawer-body"></div></div></div></div>`);
     $('#extensions_settings2').append(html);
     const body = html.find('.gpen-drawer-body');
