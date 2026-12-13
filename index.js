@@ -1,6 +1,6 @@
-// Ghostpen v0.10.5 - SillyTavern 대필 확장 (버전을 올릴 때 이 주석과 아래 VERSION 두 곳을 같이 고칠 것)
+// Ghostpen v0.10.6 - SillyTavern 대필 확장 (버전을 올릴 때 이 주석과 아래 VERSION 두 곳을 같이 고칠 것)
 const MODULE = 'ghostpen';
-const VERSION = '0.10.5';
+const VERSION = '0.10.6';
 const RULES_TITLE = '대필 설정'; // v0.10.1: 섹션 이름을 '대필 규칙'에서 '대필 설정'으로 변경 (바꾸려면 여기만 고치면 됨)
 // 레이아웃을 추가할 때 고칠 곳: 여기 / buildBar의 레이아웃 분기와 클래스 지우기 / 설정 화면의 레이아웃 버튼 목록 / style.css의 #send_form.gpen-<값> 규칙
 const LAYOUTS = ['row', 'custom', 'ded1', 'ded2']; // 레이아웃 값 목록: row 기본 / custom 커스텀 / ded1 전용1(비행기 윗줄) / ded2 전용2(비행기 아랫줄). 목록에 없는 값은 'row'로 처리
@@ -108,12 +108,13 @@ const SYSTEM_PROMPT = [
     ``,
     `[Description]`,
     `- The amount and depth of description follow the selected intensity.`,
-    `- Fix repeated information, emotions, words, and narration, spelling and spacing errors and other grammar errors, and awkward sentence connections. However, keep dialogue inside double or curly double quotes, and any part the draft explicitly says was written that way on purpose, exactly as it is.`,
-    `- Describe {{user}}'s emotions, sensations, and inner psychology only when the draft and the context support them and the selected point of view allows them. Write {{user}}'s inner-thought lines in single quotes (' ') only when they are already in the draft or the request asks for them. When the draft is empty, follow [Empty draft].`,
-    `- Make the draft concrete in line with the existing context. For a place that has already appeared, you may add light, sound, temperature, and atmosphere that suit the scene, but do not invent appearance, belongings, backstory, or new objects or places that the context does not contain.`,
-    `- Use the character description, the persona, and the recent chat only to understand the context. Do not copy or summarize them, and do not retell what has already happened.`,
-    `- If there is a draft, supplement the {{user}}'s emotions and sensations and the surrounding atmosphere contained in the draft's last dialogue, action, or narration, so that the scene closes naturally instead of breaking off awkwardly. Write this narration only within the draft's last scene, and do not write any new action or event that would follow it.`,
-    `- Between one line of dialogue and the next, you must write at least one sentence of narration. Fill it with an action, gaze, sensation, or surrounding atmosphere that follows from the previous line, so that the lines before and after connect naturally.`,
+    `- Fix repeated wording, information, and emotions, spelling, spacing, and other grammar errors, and awkward transitions. However, keep dialogue inside double quotes (" ") or curly double quotes (“ ”) and any expression the draft explicitly says was used on purpose as they are.`,
+    `- Describe {{user}}'s emotions, sensations, and inner psychology only when the draft, what actually happened in [Recent chat], and the current scene support them and the selected point of view allows them. Use [Character description] and [Persona of {{user}}] to reflect personality and speech style, and do not invent emotions or attitudes that have not yet formed in the current relationship or situation based solely on character settings or genre conventions.`,
+    `- Write {{user}}'s inner-thought lines in single quotes (' ') only when they are already in the draft or the request asks for them, and if there is no draft, follow [Empty draft].`,
+    `- Make the draft concrete in line with the existing context. You may add light, sound, temperature, and atmosphere for a place that has already appeared to suit the scene, but do not invent appearance, belongings, backstory, or new objects or places not in the context.`,
+    `- Use [Character description], [Persona of {{user}}], and [Recent chat] only to understand the context and to reflect personality and speech style. Do not copy or summarize them, and do not retell what has already happened.`,
+    `- If there is a draft, supplement {{user}}'s emotions and sensations and the atmosphere contained in the draft's last dialogue, action, or narration so the scene closes naturally, but do not write any new action or event after the last scene.`,
+    `- Between one line of dialogue and the next, you must write at least one sentence of action, gaze, sensation, or atmosphere narration that follows from the previous line so they connect naturally.`,
     ``,
     `[Output]`,
     `- Output only the finished passage. Do not add reasoning, information blocks, or the like.`,
