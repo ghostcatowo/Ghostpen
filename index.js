@@ -1,6 +1,6 @@
-// Ghostpen v0.10.7 - SillyTavern 대필 확장 (버전을 올릴 때 이 주석과 아래 VERSION 두 곳을 같이 고칠 것)
+// Ghostpen v0.10.8 - SillyTavern 대필 확장 (버전을 올릴 때 이 주석과 아래 VERSION 두 곳을 같이 고칠 것)
 const MODULE = 'ghostpen';
-const VERSION = '0.10.7';
+const VERSION = '0.10.8';
 const RULES_TITLE = '대필 설정'; // v0.10.1: 섹션 이름을 '대필 규칙'에서 '대필 설정'으로 변경 (바꾸려면 여기만 고치면 됨)
 // 레이아웃을 추가할 때 고칠 곳: 여기 / buildBar의 레이아웃 분기와 클래스 지우기 / 설정 화면의 레이아웃 버튼 목록 / style.css의 #send_form.gpen-<값> 규칙
 const LAYOUTS = ['row', 'custom', 'ded1', 'ded2']; // 레이아웃 값 목록: row 기본 / custom 커스텀 / ded1 전용1(비행기 윗줄) / ded2 전용2(비행기 아랫줄). 목록에 없는 값은 'row'로 처리
@@ -36,7 +36,7 @@ const DEFAULTS = {
     align: 'right',       // 아이콘 줄 정렬: 'left' | 'center' | 'right'
     place: 'row',         // 아이콘 줄 레이아웃 (LAYOUTS 참고)
 };
-const MAX_LOGS = 30, MAX_INFO = 1, MAX_CANCEL = 3; // v0.10.0: 정상 기록은 최신 1건, 취소 기록은 최근 3건만 보관 (경고·실패 기록이 밀려나지 않게)
+const MAX_LOGS = 10, MAX_INFO = 1, MAX_CANCEL = 1; // 정상 기록은 최신 1건, 취소 기록은 최신 1건만 보관하고 전체 기록은 최대 10건 (경고·실패 기록이 밀려나지 않게)
 let curTab = 'set';
 let banOpen = false, stdOpen = false; // v0.10.0: 대필 규칙 접이식 칸 펼침 상태 (ban = 금지어 / std = 상시 요청)
 let lenOpen = false, dirOpen = false, sheetOpen = false, genOpen = false, punctOpen = false; // 설정 접이식 칸 펼침 상태: lenOpen = 글자 수 / dirOpen = 응답 방향 지시 / sheetOpen = 캐릭터·페르소나 시트 / genOpen = 생성 옵션 / punctOpen = 문장 부호
@@ -339,8 +339,9 @@ function addLog(entry) {
     const st = S();
     const clean = {};
     for (const [k, v] of Object.entries(entry)) clean[k] = typeof v === 'string' ? maskSecrets(v) : v;
-    st.logs.unshift({ time: new Date().toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' }), ...clean });
-    let nInfo = 0, nCancel = 0; // v0.10.0: 정상·취소를 따로 세어 정상 1건, 취소 3건만 남김
+    const d = new Date(), p2 = n => String(n).padStart(2, '0');
+    st.logs.unshift({ time: `${String(d.getFullYear()).slice(-2)}/${p2(d.getMonth() + 1)}/${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}`, ...clean });
+    let nInfo = 0, nCancel = 0; // 정상·취소를 따로 세어 정상 1건, 취소 1건만 남김
     st.logs = st.logs.filter(l => l.level === 'info' ? ++nInfo <= MAX_INFO : l.level === 'cancel' ? ++nCancel <= MAX_CANCEL : true).slice(0, MAX_LOGS);
     save();
     refreshLogViews();
@@ -383,9 +384,9 @@ function formatLogOld(l) {
 function renderLogItems() {
     const logs = S().logs;
     if (!logs.length) return '<div class="gpen-empty gpen-muted">기록이 없어요.</div>';
-    const sum = l => `[${HEAD[l.level] || '오류'}] ${l.time} · ${l.title || l.status || l.reason || l.result}`;
+    const sum = l => `[${HEAD[l.level] || '오류'}] ${l.time}`;
     const cls = l => ({ warn: 'warn', info: 'info', cancel: 'cancel' }[l.level] || 'fail');
-    return logs.map((l, i) => `<details class="gpen-log ${cls(l)}"><summary>${esc(sum(l))}</summary><div class="gpen-logbody"><button type="button" class="gpen-btn gpen-copy-one" data-i="${i}"><i class="fa-solid fa-copy"></i><span>이 기록 복사</span></button><pre>${esc(formatLog(l))}</pre></div></details>`).join('');
+    return logs.map((l, i) => `<details class="gpen-log ${cls(l)}"><summary>${esc(sum(l))}</summary><div class="gpen-logbody"><button type="button" class="gpen-btn gpen-copy-one" data-i="${i}"><i class="fa-solid fa-copy"></i><span>복사</span></button><pre>${esc(formatLog(l))}</pre></div></details>`).join('');
 }
 function refreshLogViews() {
     $('.gpen-loglist').html(renderLogItems());
@@ -1167,7 +1168,7 @@ function renderPanel(root) {
 
           <div class="gpen-section-title">분량</div>
           <div class="gpen-row">${lenBtn('short', '짧게')}${lenBtn('normal', '보통')}${lenBtn('long', '길게')}</div>
-          <details class="gpen-fold gpen-fold-sub" data-fold="len" ${lenOpen ? 'open' : ''}>
+          <details class="gpen-fold" data-fold="len" ${lenOpen ? 'open' : ''}>
             <summary>글자 수</summary>
             <div class="gpen-field gpen-inline"><label>최소</label>${step('minChars', 50, 6000, 50, st.minChars)}</div>
             <div class="gpen-field gpen-inline"><label>최대</label>${step('maxChars', 50, 6000, 50, st.maxChars)}</div>
@@ -1429,7 +1430,7 @@ function renderPanel(root) {
     };
     root.on('click.gpen', '.gpen-copy-one', function () {
         const l = S().logs[Number($(this).data('i'))];
-        if (l) copyText(formatLog(l), $(this), '이 기록 복사');
+        if (l) copyText(formatLog(l), $(this), '복사');
     });
     root.on('click.gpen', '.gpen-copy-all', function () {
         const logs = S().logs;
