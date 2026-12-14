@@ -1,4 +1,4 @@
-/* Ghostpen v0.10.9 - SillyTavern 대필 확장 (버전을 올릴 때 이 주석의 버전도 index.js와 같이 고칠 것) */
+/* Ghostpen v0.10.10 - SillyTavern 대필 확장 (버전을 올릴 때 이 주석의 버전도 index.js와 같이 고칠 것) */
 /* .inline-drawer-content 의 display는 건드리지 않는다 (SillyTavern이 제어) */
 
 /* 입력창 위 아이콘 줄 (:where 라서 사용자 CSS가 항상 이김) */
@@ -134,11 +134,11 @@
     display: flex;
     flex-wrap: wrap;
     gap: 8px; /* 버튼 사이·줄 사이 간격은 설정 전체에서 8px로 통일 */
-    margin: 0 0 12px;
+    margin: 0 0 14px;
 }
 
 .gpen-section-title {
-    margin: 12px 0 8px;
+    margin: 14px 0 8px;
     font-weight: 600;
 }
 
@@ -174,6 +174,7 @@
 
 .gpen-fold > summary {
     min-height: 38px;
+    font-size: 0.9em;
     display: flex;
     align-items: center;
     justify-content: center; /* 제목 글자 가운데 정렬 */
@@ -243,7 +244,7 @@
     overflow-wrap: anywhere;
 }
 
-.gpen-logbody .gpen-copy-one { margin-bottom: 6px; }
+.gpen-logbody .gpen-copy-one { width: 100%; box-sizing: border-box; margin-top: 6px; }
 
 .gpen-logbody pre {
     max-height: 220px;
@@ -307,7 +308,7 @@
 .gpen-rng::-moz-range-thumb { width: 18px; height: 18px; border-radius: 50%; background: #fff; border: 2px solid #888; cursor: pointer; }
 
 /* 색 접이식 */
-.gpen-colorfold > summary { display: flex; align-items: center; gap: 10px; cursor: pointer; list-style: none; min-height: 38px; }
+.gpen-colorfold > summary { display: flex; align-items: center; gap: 10px; cursor: pointer; list-style: none; min-height: 38px; font-size: 0.9em; }
 .gpen-colorfold > summary::-webkit-details-marker { display: none; }
 .gpen-colorfold > summary::after { content: '▸'; opacity: .7; }
 .gpen-colorfold[open] > summary::after { content: '▾'; }
