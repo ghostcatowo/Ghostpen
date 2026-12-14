@@ -1,6 +1,6 @@
-// Ghostpen v0.10.6 - SillyTavern 대필 확장 (버전을 올릴 때 이 주석과 아래 VERSION 두 곳을 같이 고칠 것)
+// Ghostpen v0.10.7 - SillyTavern 대필 확장 (버전을 올릴 때 이 주석과 아래 VERSION 두 곳을 같이 고칠 것)
 const MODULE = 'ghostpen';
-const VERSION = '0.10.6';
+const VERSION = '0.10.7';
 const RULES_TITLE = '대필 설정'; // v0.10.1: 섹션 이름을 '대필 규칙'에서 '대필 설정'으로 변경 (바꾸려면 여기만 고치면 됨)
 // 레이아웃을 추가할 때 고칠 곳: 여기 / buildBar의 레이아웃 분기와 클래스 지우기 / 설정 화면의 레이아웃 버튼 목록 / style.css의 #send_form.gpen-<값> 규칙
 const LAYOUTS = ['row', 'custom', 'ded1', 'ded2']; // 레이아웃 값 목록: row 기본 / custom 커스텀 / ded1 전용1(비행기 윗줄) / ded2 전용2(비행기 아랫줄). 목록에 없는 값은 'row'로 처리
@@ -120,7 +120,7 @@ const SYSTEM_PROMPT = [
     `- Output only the finished passage. Do not add reasoning, information blocks, or the like.`,
     `- End any narration you newly write with a complete sentence. Dialogue inside double or curly double quotes stays exactly as in the draft, even if the sentence is unfinished.`,
     `- Even when you restructure sentences and paragraphs, separate dialogue and narration with line breaks so they do not run together on one line. Split narration into paragraphs at points where the action, gaze, emotion, or setting shifts, and do not pack several different flows into one paragraph.`,
-    `- Before you output, check that the dialogue inside double or curly double quotes matches the draft and that there are no actions, reactions, emotions, or sensations of {{char}} or NPCs that are not in the draft. If anything is off, fix it.`,
+    `- Write dialogue inside double or curly double quotes to match the draft, and include actions, reactions, emotions, and sensations of {{char}} or NPCs only if they are in the draft.`,
     ``,
     OUTPUT_LANGUAGE,
 ].join('\n');
@@ -131,11 +131,15 @@ const PUNCTUATION = [
     `- Add quotation marks only to dialogue and inner thoughts that are missing them in the finished ghostwritten passage. Do not create, remove, or change any dialogue or inner thought.`,
     ``,
     `[Dialogue]`,
-    `- Wrap what a character says aloud in double quotes (" "). (Keep speech verbs such as "said", "asked", and "muttered" outside the quotes.)`,
+    `- Wrap what a character says aloud in double quotes (" ").`,
+    `- Judge from speech expressions such as "said", "answered", "asked", "asked back", "muttered", "whispered", "shouted", "yelled", "spat out", "added" and from the context.`,
+    `- Keep the speech verb outside the quotes, and wrap only the words actually spoken.`,
     `- Treat dialogue written in the draft without quotation marks as dialogue from the start, and do not change its wording.`,
     ``,
     `[Inner thoughts]`,
-    `- Wrap what a character thinks silently in single quotes (' '). (Keep thought verbs such as "thought", "recalled", and "guessed" outside the quotes.)`,
+    `- Wrap what a character thinks silently in single quotes (' ').`,
+    `- Judge from expressions such as "thought", "recalled", "repeated to oneself", "guessed", "wondered", "muttered inwardly" that show thought or an inner reaction, and from the context.`,
+    `- Keep the thought verb outside the quotes, and wrap only the words actually thought.`,
     `- Add single quotes only to inner thoughts that are already in the draft, asked for by the request, or newly written in an empty draft.`,
     ``,
     `[Exceptions]`,
