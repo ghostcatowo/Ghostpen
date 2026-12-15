@@ -1,6 +1,6 @@
-// Ghostpen v0.10.12 - SillyTavern 대필 확장 (버전을 올릴 때 이 주석과 아래 VERSION 두 곳을 같이 고칠 것)
+// Ghostpen v0.10.13 - SillyTavern 대필 확장 (버전을 올릴 때 이 주석과 아래 VERSION 두 곳을 같이 고칠 것)
 const MODULE = 'ghostpen';
-const VERSION = '0.10.12';
+const VERSION = '0.10.13';
 const RULES_TITLE = '대필 설정'; // v0.10.1: 섹션 이름을 '대필 규칙'에서 '대필 설정'으로 변경 (바꾸려면 여기만 고치면 됨)
 // 레이아웃을 추가할 때 고칠 곳: 여기 / buildBar의 레이아웃 분기와 클래스 지우기 / 설정 화면의 레이아웃 버튼 목록 / style.css의 #send_form.gpen-<값> 규칙
 const LAYOUTS = ['row', 'custom', 'ded1', 'ded2']; // 레이아웃 값 목록: row 기본 / custom 커스텀 / ded1 전용1(비행기 윗줄) / ded2 전용2(비행기 아랫줄). 목록에 없는 값은 'row'로 처리
@@ -23,7 +23,7 @@ const DEFAULTS = {
     intensity: 'mid',     // weak | mid | strong
     minChars: 500, maxChars: 800,
     maxTokens: 5000,      // 출력 토큰 상한
-    recent: 5,
+    recent: 4,
     profileId: '',        // '' = 선택 안 함
     timeoutSec: 120,
     sendDir: 'on',        // 응답 방향 지시: 전송한 메시지의 // 줄을 캐릭터 반응 지시로 쓸지 (on | off)
@@ -1205,7 +1205,7 @@ function renderPanel(root) {
             <div class="gpen-field"><label>연결 프로필</label>
               <select class="text_pole" data-k="profileId">${opt('', '선택 안 함', st.profileId)}${profiles.map(p => opt(p.id, p.name, st.profileId)).join('')}</select></div>
             <div class="gpen-toggle-row"><span>캐릭터·유저 시트 참고</span><label class="gpen-switch"><input type="checkbox" data-toggle="sheetRef" ${st.sheetRef !== 'off' ? 'checked' : ''} aria-label="캐릭터·유저 시트 참고"><span class="gpen-slider"></span></label></div>
-            <div class="gpen-field"><label>참고할 최근 채팅 수</label>${step('recent', 0, 50, 1, st.recent)}</div>
+            <div class="gpen-field"><label>참고할 최근 채팅 수</label>${step('recent', 0, 20, 1, st.recent)}</div>
             <div class="gpen-field"><label>시간 제한 (초)</label>${step('timeoutSec', 10, 600, 10, st.timeoutSec)}</div>
             <div class="gpen-field"><label>최대 출력 토큰</label>${step('maxTokens', 1000, 32000, 500, st.maxTokens)}</div>
           </details>

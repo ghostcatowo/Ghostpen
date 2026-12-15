@@ -1,4 +1,4 @@
-/* Ghostpen v0.10.12 - SillyTavern 대필 확장 (버전을 올릴 때 이 주석의 버전도 index.js와 같이 고칠 것) */
+/* Ghostpen v0.10.13 - SillyTavern 대필 확장 (버전을 올릴 때 이 주석의 버전도 index.js와 같이 고칠 것) */
 /* .inline-drawer-content 의 display는 건드리지 않는다 (SillyTavern이 제어) */
 
 /* 입력창 위 아이콘 줄 (:where 라서 사용자 CSS가 항상 이김) */
@@ -183,6 +183,16 @@
 .gpen-field.gpen-inline { flex-direction: row; align-items: center; justify-content: center; gap: 12px; margin-bottom: 8px; }
 .gpen-field.gpen-inline > label { flex: 0 0 2.5em; }
 
+/* 생성 옵션: 이름 + 숫자 조절을 한 줄로 (참고할 최근 채팅 수·시간 제한 (초)·최대 출력 토큰. 글자 수 칸은 가운데 정렬 그대로) */
+[data-fold="gen"] .gpen-field:not(.gpen-inline):has(> .gpen-step) {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+[data-fold="gen"] .gpen-field:not(.gpen-inline):has(> .gpen-step) > label { flex: 1 1 auto; min-width: 0; }
+[data-fold="gen"] .gpen-field:not(.gpen-inline):has(> .gpen-step) > .gpen-step { flex: 0 0 auto; gap: 8px; }
+
 /* 화면 설정 펼침 칸(레이아웃): 배치 줄과 정렬 줄 사이도 줄 간격 8px */
 [data-ipane-body="place"] .gpen-row + .gpen-row { margin-top: -8px; }
 
@@ -228,6 +238,7 @@
 .gpen-log summary {
     cursor: pointer;
     overflow-wrap: anywhere;
+    font-size: 0.95em; /* 버튼·접이식 칸과 같은 글자 크기로 통일 */
 }
 
 .gpen-logbody {
