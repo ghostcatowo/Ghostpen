@@ -1,6 +1,6 @@
-// Ghostpen v0.10.10 - SillyTavern 대필 확장 (버전을 올릴 때 이 주석과 아래 VERSION 두 곳을 같이 고칠 것)
+// Ghostpen v0.10.11 - SillyTavern 대필 확장 (버전을 올릴 때 이 주석과 아래 VERSION 두 곳을 같이 고칠 것)
 const MODULE = 'ghostpen';
-const VERSION = '0.10.10';
+const VERSION = '0.10.11';
 const RULES_TITLE = '대필 설정'; // v0.10.1: 섹션 이름을 '대필 규칙'에서 '대필 설정'으로 변경 (바꾸려면 여기만 고치면 됨)
 // 레이아웃을 추가할 때 고칠 곳: 여기 / buildBar의 레이아웃 분기와 클래스 지우기 / 설정 화면의 레이아웃 버튼 목록 / style.css의 #send_form.gpen-<값> 규칙
 const LAYOUTS = ['row', 'custom', 'ded1', 'ded2']; // 레이아웃 값 목록: row 기본 / custom 커스텀 / ded1 전용1(비행기 윗줄) / ded2 전용2(비행기 아랫줄). 목록에 없는 값은 'row'로 처리
@@ -39,7 +39,7 @@ const DEFAULTS = {
 const MAX_LOGS = 10, MAX_INFO = 1, MAX_CANCEL = 1; // 정상 기록은 최신 1건, 취소 기록은 최신 1건만 보관하고 전체 기록은 최대 10건 (경고·실패 기록이 밀려나지 않게)
 let curTab = 'set';
 let banOpen = false, stdOpen = false; // v0.10.0: 대필 규칙 접이식 칸 펼침 상태 (ban = 금지어 / std = 상시 요청)
-let lenOpen = false, dirOpen = false, sheetOpen = false, genOpen = false, punctOpen = false; // 설정 접이식 칸 펼침 상태: lenOpen = 글자 수 / dirOpen = 응답 방향 지시 / sheetOpen = 캐릭터·페르소나 시트 / genOpen = 생성 옵션 / punctOpen = 문장 부호
+let lenOpen = false, dirOpen = false, genOpen = false, punctOpen = false; // 설정 접이식 칸 펼침 상태: lenOpen = 글자 수 / dirOpen = 응답 방향 지시 / genOpen = 생성 옵션 / punctOpen = 문장 부호
 let lastOriginal = null; // 직전 원문 (메모리에만 보관)
 let origKind = ''; // 원문의 종류: 'ghost'(대필) | 'char'(캐릭터) | 'dir'(방향 지시). char·dir 원문은 전송·생성 시작으로 지우지 않고, 응답이 온 뒤 그다음 새 응답이 올 때 지움 (dir은 스와이프·재생성을 응답으로 세지 않음)
 let respSeen = 0; // (예비) 응답 위치 번호를 못 받는 환경에서만 쓰는 응답 수
@@ -390,7 +390,6 @@ function renderLogItems() {
 }
 function refreshLogViews() {
     $('.gpen-loglist').html(renderLogItems());
-    $('.gpen-badge').text(S().logs.length);
 }
 
 /* 연결 */
@@ -1155,7 +1154,7 @@ function renderPanel(root) {
       <div class="gpen-pop gpen-settings">
         <div class="gpen-tabs">
           <button type="button" class="gpen-tab ${curTab === 'set' ? 'on' : ''}" data-tab="set">설정</button>
-          <button type="button" class="gpen-tab ${curTab === 'log' ? 'on' : ''}" data-tab="log">기록 <span class="gpen-badge">${st.logs.length}</span></button>
+          <button type="button" class="gpen-tab ${curTab === 'log' ? 'on' : ''}" data-tab="log">기록</button>
         </div>
 
         <div class="gpen-pane ${curTab === 'set' ? 'on' : ''}" data-pane="set">
@@ -1201,15 +1200,11 @@ function renderPanel(root) {
             <div class="gpen-row">${segBtn('sendDir', 'on', '켜기')}${segBtn('sendDir', 'off', '끄기')}</div>
           </details>
 
-          <details class="gpen-fold" data-fold="sheet" ${sheetOpen ? 'open' : ''}>
-            <summary>캐릭터·페르소나 시트</summary>
-            <div class="gpen-row">${segBtn('sheetRef', 'on', '켜기')}${segBtn('sheetRef', 'off', '끄기')}</div>
-          </details>
-
           <details class="gpen-fold" data-fold="gen" ${genOpen ? 'open' : ''}>
             <summary>생성 옵션</summary>
             <div class="gpen-field"><label>연결 프로필</label>
               <select class="text_pole" data-k="profileId">${opt('', '선택 안 함', st.profileId)}${profiles.map(p => opt(p.id, p.name, st.profileId)).join('')}</select></div>
+            <div class="gpen-toggle-row"><span>캐릭터·유저 시트 참고</span><label class="gpen-switch"><input type="checkbox" data-toggle="sheetRef" ${st.sheetRef !== 'off' ? 'checked' : ''} aria-label="캐릭터·유저 시트 참고"><span class="gpen-slider"></span></label></div>
             <div class="gpen-field"><label>참고할 최근 채팅 수</label>${step('recent', 0, 50, 1, st.recent)}</div>
             <div class="gpen-field"><label>시간 제한 (초)</label>${step('timeoutSec', 10, 600, 10, st.timeoutSec)}</div>
             <div class="gpen-field"><label>최대 출력 토큰</label>${step('maxTokens', 1000, 32000, 500, st.maxTokens)}</div>
@@ -1260,9 +1255,10 @@ function renderPanel(root) {
     });
     root.on('click.gpen', '.gpen-fold > summary', function () { // 접이식 칸마다 펼침 상태를 따로 기억 (화면을 다시 그려도 유지)
         const open = !$(this).parent().prop('open'), f = $(this).parent().attr('data-fold');
-        if (f === 'dir') dirOpen = open; else if (f === 'sheet') sheetOpen = open; else if (f === 'gen') genOpen = open; else if (f === 'punct') punctOpen = open; else if (f === 'ban') banOpen = open; else if (f === 'std') stdOpen = open; else lenOpen = open;
+        if (f === 'dir') dirOpen = open; else if (f === 'gen') genOpen = open; else if (f === 'punct') punctOpen = open; else if (f === 'ban') banOpen = open; else if (f === 'std') stdOpen = open; else lenOpen = open;
     });
     root.on('change.gpen', 'select[data-k]', function () { S()[$(this).data('k')] = this.value; save(); });
+    root.on('change.gpen', '[data-toggle="sheetRef"]', function () { S().sheetRef = this.checked ? 'on' : 'off'; save(); }); // v0.10.11: 시트 참고를 켜기/끄기 버튼에서 한 줄 토글로
 
     /* v0.10.0 대필 설정 목록 (v0.10.1: 이름 변경, v0.10.2: 손잡이 끌기 복귀): 추가 / 켜기·끄기 / 삭제 / 손잡이를 끌어 순서 바꾸기 */
     const refreshRuleList = key => { if (!ruleDragging) root.find(`[data-list="${key}"]`).html(ruleItemsHtml(key)); };
