@@ -1,9 +1,9 @@
 // Ghostpen v0.10.14 - SillyTavern 대필 확장 (버전을 올릴 때 이 주석과 아래 VERSION 두 곳을 같이 고칠 것)
 const MODULE = 'ghostpen';
 const VERSION = '0.10.14';
-const RULES_TITLE = '대필 설정'; // v0.10.1: 섹션 이름을 '대필 규칙'에서 '대필 설정'으로 변경 (바꾸려면 여기만 고치면 됨)
+const RULES_TITLE = '대필 설정'; // 이름을 바꾸려면 여기만 고치면 됨
 // 레이아웃을 추가할 때 고칠 곳: 여기 / buildBar의 레이아웃 분기와 클래스 지우기 / 설정 화면의 레이아웃 버튼 목록 / style.css의 #send_form.gpen-<값> 규칙
-const LAYOUTS = ['row', 'custom', 'ded1', 'ded2']; // 레이아웃 값 목록: row 기본 / custom 커스텀 / ded1 전용1(비행기 윗줄) / ded2 전용2(비행기 아랫줄). 목록에 없는 값은 'row'로 처리
+const LAYOUTS = ['row', 'custom', 'ded1', 'ded2']; // ded1 = 전용1(비행기 윗줄), ded2 = 전용2(비행기 아랫줄). 목록에 없는 값은 'row'로 처리
 
 const LENGTH_PRESETS = { short: [300, 500], normal: [500, 800], long: [800, 1200] }; // 글자 수 (공백 포함)
 const INT_LABEL = { weak: '약', mid: '중', strong: '강' };
@@ -22,24 +22,24 @@ const DEFAULTS = {
     unifiedPick: 'first',
     intensity: 'mid',     // weak | mid | strong
     minChars: 500, maxChars: 800,
-    maxTokens: 5000,      // 출력 토큰 상한
+    maxTokens: 5000,
     recent: 4,
     profileId: '',        // '' = 선택 안 함
     timeoutSec: 120,
     sendDir: 'on',        // 응답 방향 지시: 전송한 메시지의 // 줄을 캐릭터 반응 지시로 쓸지 (on | off)
     sheetRef: 'on',       // 캐릭터·페르소나 시트: 대필 시 캐릭터 설명과 페르소나를 포함할지 (on | off)
     punct: 'off',         // 문장 부호: 대필 결과에서 따옴표가 빠진 대사(" ")·속마음(' ')에 따옴표를 붙일지 (on | off). 1·3인칭·고정X 대필에만 적용, 캐릭터는 제외
-    banned: [],           // v0.10.0 금지어 목록: [{ id, text, on }] 위에서부터 보이는 순서. 켜진 것만 대필 프롬프트에 들어감 (대필 3개 시점 전용)
-    standing: [],         // v0.10.0 상시 요청 목록: [{ id, text, on }]. 켜진 것만 [Request]에 합쳐짐 (대필 3개 시점 전용)
+    banned: [],           // 금지어 목록: [{ id, text, on }] 위에서부터 보이는 순서. 켜진 것만 대필 프롬프트에 들어감 (대필 3개 시점 전용)
+    standing: [],         // 상시 요청 목록: [{ id, text, on }]. 켜진 것만 [Request]에 합쳐짐 (대필 3개 시점 전용)
     logs: [],
     icons: {},            // 아이콘 꾸미기 (바꾼 것만 저장)
-    align: 'right',       // 아이콘 줄 정렬: 'left' | 'center' | 'right'
+    align: 'right',
     place: 'row',         // 아이콘 줄 레이아웃 (LAYOUTS 참고)
 };
 const MAX_LOGS = 10, MAX_INFO = 1, MAX_CANCEL = 1; // 정상 기록은 최신 1건, 취소 기록은 최신 1건만 보관하고 전체 기록은 최대 10건 (경고·실패 기록이 밀려나지 않게)
 let curTab = 'set';
-let banOpen = false, stdOpen = false; // v0.10.0: 대필 규칙 접이식 칸 펼침 상태 (ban = 금지어 / std = 상시 요청)
-let lenOpen = false, dirOpen = false, genOpen = false, punctOpen = false; // 설정 접이식 칸 펼침 상태: lenOpen = 글자 수 / dirOpen = 응답 방향 지시 / genOpen = 생성 옵션 / punctOpen = 문장 부호
+let banOpen = false, stdOpen = false; // 대필 규칙 접이식 칸 펼침 상태 (ban = 금지어 / std = 상시 요청)
+let lenOpen = false, dirOpen = false, genOpen = false, punctOpen = false;
 let lastOriginal = null; // 직전 원문 (메모리에만 보관)
 let origKind = ''; // 원문의 종류: 'ghost'(대필) | 'char'(캐릭터) | 'dir'(방향 지시). char·dir 원문은 전송·생성 시작으로 지우지 않고, 응답이 온 뒤 그다음 새 응답이 올 때 지움 (dir은 스와이프·재생성을 응답으로 세지 않음)
 let respSeen = 0; // (예비) 응답 위치 번호를 못 받는 환경에서만 쓰는 응답 수
@@ -60,17 +60,15 @@ function S() {
     }
     for (const k of Object.keys(DEFAULTS)) if (st[k] === undefined) st[k] = structuredClone(DEFAULTS[k]);
     if (!LAYOUTS.includes(st.place)) st.place = 'row'; // 없어진 레이아웃 값은 기본으로
-    for (const k of ['banned', 'standing']) if (!Array.isArray(st[k])) st[k] = []; // v0.10.0: 목록 설정이 깨져 있으면 빈 목록으로
+    for (const k of ['banned', 'standing']) if (!Array.isArray(st[k])) st[k] = []; // 목록 설정이 깨져 있으면 빈 목록으로
     if (st.maxTokens === 4096) st.maxTokens = 5000; // 구 기본값(4096)을 새 기본값으로
     return st;
 }
 const save = () => ctx().saveSettingsDebounced();
-// v0.10.0: 켜져 있고 비어 있지 않은 항목의 글만 목록 순서대로 뽑음 (금지어·상시 요청 공통)
 const activeTexts = list => (Array.isArray(list) ? list : []).filter(i => i && i.on && String(i.text || '').trim()).map(i => String(i.text).trim());
 const matchPreset = st => Object.entries(LENGTH_PRESETS).find(([, [a, b]]) => a === st.minChars && b === st.maxChars)?.[0];
 
 /* 프롬프트 */
-// v0.10.0: 우선순위 줄을 설정에 맞춰 만듦 (금지어가 있으면 [Banned words]를 [Rules] 바로 뒤에, 문장 부호가 켜졌으면 [Punctuation]을 [Output language] 뒤에 끼움)
 const priorityLine = (punct, banned) => ['[Request]', '[Rules]', ...(banned ? ['[Banned words]'] : []), '[Output language]', ...(punct ? ['[Punctuation]'] : []), '[Description]', '[Point of view]', '[Intensity]', '[Length]'].join(' -> ');
 const PRIORITY_LINE = priorityLine(false, false); // SYSTEM_PROMPT 안의 기본 줄 (buildMessages에서 설정에 맞는 줄로 바꿔 끼움)
 // 출력 언어 (대필 시스템 프롬프트의 맨 끝, [Output] 바로 뒤에 항상 들어감. 언어 규칙은 여기 한 곳에만 둔다. SYSTEM_PROMPT보다 먼저 선언해야 함)
@@ -249,7 +247,7 @@ const CHARACTER_INITIATIVE = [
     `- Do not end the response mechanically at the last sentence or close the scene on your own; wrap up naturally, in line with the flow of the scene.`,
 ].join('\n');
 
-// v0.10.0 금지어 (켜진 금지어가 1개 이상일 때만 사용자 메시지에 끼움. 대필 3개 시점 전용이고 캐릭터는 이 경로를 쓰지 않음)
+// 금지어 (켜진 금지어가 1개 이상일 때만 사용자 메시지에 끼움. 대필 3개 시점 전용이고 캐릭터는 이 경로를 쓰지 않음)
 // 초안에 이미 있는 단어는 건드리지 않고, 고펜이 새로 쓰는 문장에서만 금지. '비슷한 말로 바꿔라'는 일부러 넣지 않음 (그냥 안 쓰게 해서 모델이 알아서 다른 표현을 고르게 함)
 const bannedText = list => [
     `[Banned words]`,
@@ -262,11 +260,11 @@ const bannedText = list => [
     `</banned>`,
 ].join('\n');
 
-// v0.10.0 상시 요청: 켜진 항목을 한 [Request] 안에 목록 순서대로 먼저 쓰고, 이번만 쓴 요청(// 줄)을 뒤에 붙임. 둘이 충돌하면 이번 요청이 이김
+// 상시 요청: 켜진 항목을 한 [Request] 안에 목록 순서대로 먼저 쓰고, 이번만 쓴 요청(// 줄)을 뒤에 붙임. 둘이 충돌하면 이번 요청이 이김
 const STANDING_HEAD = `Standing requests (these apply to every ghostwriting):`;
 const ONCE_HEAD = `Request for this time only (if it conflicts with a standing request above, follow this one):`;
 function composeRequest(once, standing) {
-    if (!standing.length) return once; // 상시 요청이 없으면 기존 동작 그대로
+    if (!standing.length) return once;
     const list = standing.map(t => `- ${t}`).join('\n');
     return once ? `${STANDING_HEAD}\n${list}\n\n${ONCE_HEAD}\n${once}` : `${STANDING_HEAD}\n${list}`;
 }
@@ -281,7 +279,7 @@ function buildMessages(input, mode, st, request = '', subInput = null) {
     const sub = t => c.substituteParams ? c.substituteParams(t) : t;
     const draftText = subInput !== null ? subInput : sub(input);
     const hasInput = !!draftText.trim();
-    const banned = activeTexts(st.banned), standing = activeTexts(st.standing); // v0.10.0: 대필 전용 (캐릭터는 buildMessages를 쓰지 않음)
+    const banned = activeTexts(st.banned), standing = activeTexts(st.standing); // 대필 전용 (캐릭터는 buildMessages를 쓰지 않음)
     const reqAll = composeRequest(request, standing);
     const beforeDraft = [
         ...(st.sheetRef !== 'off' ? [
@@ -309,7 +307,6 @@ function buildMessages(input, mode, st, request = '', subInput = null) {
 
 /* 유틸 */
 const esc = t => String(t ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
-// 키/토큰 형태 문자열은 가림
 const maskSecrets = t => String(t ?? '')
     .replace(/(Bearer\s+)[A-Za-z0-9._~+\/-]+=*/gi, '$1[가림]')
     .replace(/\b(?:sk-|AIza|ghp_|xox[bap]-)[A-Za-z0-9_-]{8,}/g, '[가림]')
@@ -319,7 +316,7 @@ function extractQuoted(text) {
     return text.match(/"[^"\n]+"|“[^”\n]+”/g) || [];
 }
 
-function classifyError(detail, timedOut = false) { // 오류 제목과 해석 (확실한 것만)
+function classifyError(detail, timedOut = false) {
     if (timedOut) return { title: '', hint: '' }; // 시간 초과 문구의 숫자(예: 500초)를 상태 코드로 오해하지 않도록
     const t = detail;
     // 숫자는 HTTP 429, status: 500, "code": 429 처럼 상태 코드로 표시된 것만 본다 (문장 속 우연한 숫자 제외)
@@ -394,7 +391,6 @@ function refreshLogViews() {
 
 /* 연결 */
 function resolveConnection(st) {
-    // 프로필 선택 시 그 프로필, 아니면 현재 연결
     if (st.profileId) {
         const profiles = ctx().extensionSettings.connectionManager?.profiles || [];
         const profile = profiles.find(p => p.id === st.profileId);
@@ -496,7 +492,7 @@ async function runGhostpen(mode) {
     const api = conn.profile?.api || c.mainApi || '';
     let model = conn.profile?.model || currentModel();
     // 기록 틀에 채울 값 (공통 틀은 formatLog 참고. 비어 있으면 '해당 없음'으로 표시됨)
-    const nBan = activeTexts(st.banned).length, nStd = activeTexts(st.standing).length; // v0.10.0: 기록에 쓸 켜진 금지어·상시 요청 개수
+    const nBan = activeTexts(st.banned).length, nStd = activeTexts(st.standing).length; // 기록에 쓸 켜진 금지어·상시 요청 개수
     const rec = {
         modeText: `${mode === 'unified' ? `${MODE.unified.label} (${MODE[pick].label})` : MODE[mode].label} / ${INT_LABEL[st.intensity]}${st.punct === 'on' ? ' / 문장 부호 보정 켬' : ''}${st.sheetRef === 'off' ? ' / 시트 끔' : ''}${nBan ? ` / 금지어 ${nBan}개` : ''}${nStd ? ` / 상시 요청 ${nStd}개` : ''}`,
         inputText: `${input.length}자 / 요청 줄 ${request ? '있음' : '없음'}`,
@@ -505,7 +501,7 @@ async function runGhostpen(mode) {
         env: envText(),
     };
     let stage = '준비', p = null, tApi0 = 0, tApi1 = 0;
-    const steps = []; // 단계별 경과 시간 (초)
+    const steps = [];
     const go = name => { stage = name; steps.push(`${name} ${((Date.now() - t0) / 1000).toFixed(1)}`); };
     go('준비');
     const timeText = () => {
@@ -573,7 +569,7 @@ async function runGhostpen(mode) {
         }
         tApi1 = Date.now();
 
-        if (run?.id !== id || me.cancelled) { putCancel(true); return; } // 취소된 요청은 결과를 쓰지 않음
+        if (run?.id !== id || me.cancelled) { putCancel(true); return; }
         go('응답 검사');
         p = parseResponse(res);
         if (p.model) model = p.model;
@@ -589,9 +585,9 @@ async function runGhostpen(mode) {
         // 결과는 항상 입력창에 넣고, 확인된 사실과 추정을 나눠 기록
         go('결과 검증');
         const end = classifyEnd(p, maxTokens);
-        const short = minC > 0 && out.length < minC * 0.8; // 권장보다 많이 짧음 (v0.10.0: 정상 기록의 참고 한 줄로만 쓰고 경고·끊김 판정에는 쓰지 않음)
+        const short = minC > 0 && out.length < minC * 0.8; // 권장보다 많이 짧음 (정상 기록의 참고 한 줄로만 쓰고 경고·끊김 판정에는 쓰지 않음)
         const endsClean = /[.?!…~。！？)\]」』”’"'*_>]$/.test(out.replace(/\s+$/, '')); // 글이 마무리 부호(. ? ! … 닫는 따옴표·괄호 등)로 끝났는지
-        const cut = end.kind === 'unknown' && !endsClean; // v0.10.0: 종료 사유가 없을 때만 봄. 마무리 부호 없이 끝남 = 중간에 끊겼을 가능성 (글 길이는 보지 않음)
+        const cut = end.kind === 'unknown' && !endsClean; // 종료 사유가 없을 때만 봄. 마무리 부호 없이 끝남 = 중간에 끊겼을 가능성 (글 길이는 보지 않음)
         const quoted = request ? [] : extractQuoted(subInput); // 요청이 있으면 대사 변경이 의도일 수 있어 검사하지 않음
         const changed = quoted.filter(q => !out.includes(q.slice(1, -1))); // 따옴표 종류가 바뀐 것(" → “ ”)은 손상으로 보지 않음. 대사 내용은 기록하지 않고 개수만 남김
         const lastQuoteMissing = quoted.length > 0 && changed.includes(quoted[quoted.length - 1]);
@@ -614,7 +610,7 @@ async function runGhostpen(mode) {
                 guess.push('출력 토큰 상한(추론 토큰 포함)에 걸려 잘렸을 가능성이 있지만 확정할 수 없어요');
             } else facts.push('종료 사유는 없지만 글이 마무리 부호로 끝나서, 잘렸다는 근거는 없어요');
         }
-        if (short && !cut && (end.kind === 'ok' || end.kind === 'unknown')) facts.push(`결과 ${out.length}자로 권장 최소 ${minC}자보다 많이 짧아요 (분량은 권장일 뿐이라 경고하지 않아요)`); // v0.10.0: 짧음은 경고 없이 정상 기록에만 한 줄
+        if (short && !cut && (end.kind === 'ok' || end.kind === 'unknown')) facts.push(`결과 ${out.length}자로 권장 최소 ${minC}자보다 많이 짧아요 (분량은 권장일 뿐이라 경고하지 않아요)`); // 짧음은 경고 없이 정상 기록에만 한 줄
         if (lastQuoteMissing && (end.kind === 'length' || (end.kind === 'unknown' && cut))) guess.push('마지막 대사가 빠진 것은 글이 중간에 끝난 결과일 수 있어요');
         if (facts.length) rec.fact = facts.join(' / ');
         if (guess.length) rec.guess = guess.join(' / ');
@@ -691,7 +687,7 @@ function dirHook(data) { // 모델로 보내기 직전의 프롬프트 맨 끝�
     if (['quiet', 'impersonate'].includes(genType)) return;
     data.chat.push({ role: 'user', content: pendingDir });
     pendingDir = null; dirUnhook();
-    diagPrompt(data); // 붙인 뒤의 프롬프트로 진단
+    diagPrompt(data);
 }
 async function setDirection(text) {
     const c = ctx();
@@ -712,7 +708,7 @@ async function setDirection(text) {
 function clearDirection() { if (!dirOn) return; dirOn = false; setDirection('').catch(() => {}); }
 // 방향 지시 유지: 보낸 // 줄을 따로 기억해 두었다가, 오류 뒤 재시도·재생성·스와이프·빈 입력 전송(비행기) 때 다시 붙인다. 새 메시지를 보내거나 채팅을 바꾸거나 캐릭터를 쓰면 지움
 let keptReq = null; // 기억해 둔 // 줄 내용 (캐릭터는 기억하지 않음)
-let keptFor = -1; // 그 // 줄을 보낸 유저 메시지의 위치
+let keptFor = -1;
 const lastUserIdx = () => { const ch = ctx().chat || []; for (let i = ch.length - 1; i >= 0; i--) if (ch[i]?.is_user) return i; return -1; };
 async function reapplyDirection(type, dryRun) {
     try {
@@ -720,7 +716,7 @@ async function reapplyDirection(type, dryRun) {
         if (!['normal', 'regenerate', 'swipe'].includes(type)) return; // 이어쓰기·백그라운드 생성 등은 제외
         const c = ctx(), ch = c.chat || [];
         if (type === 'normal' && !ch[ch.length - 1]?.is_user) return; // 비행기 재시도는 응답이 아직 없을 때(마지막이 내 메시지)만
-        if (lastUserIdx() !== keptFor) return; // 그 // 줄을 보낸 메시지가 아직 마지막 유저 메시지일 때만
+        if (lastUserIdx() !== keptFor) return;
         await setDirection(c.substituteParams ? c.substituteParams(directionText(keptReq)) : directionText(keptReq));
     } catch (e) { logDirectionFail('재시도·재생성·스와이프 때 다시 붙이기', e); }
 }
@@ -818,7 +814,7 @@ function diagStarted() { // 생성이 시작된 순간의 채팅 변화 (유저 
     diag.atStart = (ctx().chat || []).slice(diag.before).map(describeMsg).join(', ') || '변화 없음';
 }
 function diagPrompt(data) { // 모델로 가는 프롬프트에 방향 지시가 실제로 들어갔는지 (서버 후처리 전 기준)
-    if (!diag || diag.prompt || data?.dryRun || pendingDir) return; // 방향 지시를 아직 못 붙였으면 건너뜀
+    if (!diag || diag.prompt || data?.dryRun || pendingDir) return;
     const mark = diag.mark || DIR_MARK;
     const msgs = Array.isArray(data?.chat) ? data.chat : null;
     if (msgs) {
@@ -876,7 +872,7 @@ async function runCharacter(mode) {
     keptReq = null; // 캐릭터는 방향 지시 유지 대상이 아님 (이전 // 줄이 캐릭터 응답의 스와이프에 붙지 않게)
     run = { id, mode, char: true, cancelled: false };
     setBusy(mode, true);
-    if (empty) clearOriginal(); else { lastOriginal = draft; origKind = 'char'; respSeen = 0; firstRespIdx = (ctx().chat || []).length; } // 빈 초안은 복원할 원문이 없음
+    if (empty) clearOriginal(); else { lastOriginal = draft; origKind = 'char'; respSeen = 0; firstRespIdx = (ctx().chat || []).length; }
     ta.value = '';
     ta.dispatchEvent(new Event('input', { bubbles: true }));
     updateRestoreUI();
@@ -910,7 +906,7 @@ async function runCharacter(mode) {
     }
 }
 
-const unifiedKey = st => (PERSPECTIVE[st.unifiedPick] || st.unifiedPick === 'character') ? st.unifiedPick : 'first'; // 올인원이 고른 시점 (캐릭터 포함)
+const unifiedKey = st => (PERSPECTIVE[st.unifiedPick] || st.unifiedPick === 'character') ? st.unifiedPick : 'first';
 function onIconClick(mode) {
     if (run) { if (run.mode === mode) cancelRun('아이콘을 다시 눌러 취소'); return; } // 같은 아이콘을 다시 누르면 취소 (알림 없음)
     const pick = mode === 'unified' ? unifiedKey(S()) : mode;
@@ -997,7 +993,7 @@ function fileToIcon(file) { // 올린 이미지를 작게 줄여 저장
 const alignOf = st => ['left', 'center'].includes(st.align) ? st.align : 'right';
 const hex2rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
 const rgb2hex = (r, g, b) => '#' + [r, g, b].map(v => Math.min(255, Math.max(0, Math.round(Number(v) || 0))).toString(16).padStart(2, '0')).join('');
-function themeRGB(cssVar) { // 테마 기본색을 RGB로 읽기
+function themeRGB(cssVar) {
     const el = document.createElement('span');
     el.style.color = `var(${cssVar})`;
     document.body.appendChild(el);
@@ -1054,7 +1050,7 @@ function openPickMenu(anchor) {
     const left = Math.min(Math.max(8, r.right - w), window.innerWidth - w - 8);
     const top = r.top - h - 8 >= 8 ? r.top - h - 8 : r.bottom + 8;
     menu.css({ left, top });
-    menu.on('click', '.gpen-pickitem', function () { // 고르면 저장하고 아이콘 툴팁도 새로 그림
+    menu.on('click', '.gpen-pickitem', function () {
         S().unifiedPick = $(this).data('pick'); save();
         closePickMenu(); buildBar();
     });
@@ -1082,7 +1078,7 @@ function buildBar() {
     let bar = $('#ghostpen_bar');
     bar.children('.gpen-icon').remove(); // 우리 아이콘만 교체 (다른 확장이 줄 안에 붙인 것은 지우지 않음)
     const active = Object.entries(MODE).filter(([, v]) => st[v.flag]);
-    if (!active.length) { // 아이콘을 모두 끄면 숨김
+    if (!active.length) {
         $('#send_form').removeClass('gpen-custom gpen-ded1 gpen-ded2');
         if (bar.length && !bar.children().length) bar.remove();
         updateRestoreUI(); return;
@@ -1108,7 +1104,7 @@ function buildBar() {
     } else if ((st.place === 'ded1' || st.place === 'ded2') && rightForm.length) { // 전용1·2: 입력창 묶음 안, 오른쪽 묶음 바로 앞 (배치는 CSS가 담당)
         rightForm.before(bar);
         $('#send_form').addClass(`gpen-${st.place}`);
-    } else if (nonQR.length) nonQR.before(bar); else $('#send_form').prepend(bar); // 기본: 입력창 위 별도 줄
+    } else if (nonQR.length) nonQR.before(bar); else $('#send_form').prepend(bar);
     if (run) setBusy(run.mode, true); // 대필 중에 아이콘이 다시 그려져도 취소할 수 있게 상태 복원
     updateRestoreUI();
 }
@@ -1120,18 +1116,18 @@ function syncLengthUI(root) {
     root.find('[data-lenp]').each(function () { $(this).toggleClass('gpen-on', $(this).data('lenp') === m); });
 }
 
-/* v0.10.0 대필 설정: 금지어·상시 요청 목록 (항목 = { id, text, on }) */
+/* 대필 설정: 금지어·상시 요청 목록 (항목 = { id, text, on }) */
 const RULE_LISTS = {
-    banned: { placeholder: '예: 429 죽어 또는 깡계, 돌리도' }, // v0.10.2: 입력칸 예시 문구 (금지어는 쉼표로 여러 개를 한 번에 넣을 수 있음)
+    banned: { placeholder: '예: 429 죽어 또는 깡계, 돌리도' }, // 입력칸 예시 문구 (금지어는 쉼표로 여러 개를 한 번에 넣을 수 있음)
     standing: { placeholder: '예: 고스트를 사랑한다고 말해' },
 };
-let ruleDragging = false; // v0.10.2: 항목을 끄는 중이면 true (끄는 동안 다른 끌기·다시 그리기를 막음)
+let ruleDragging = false; // 항목을 끄는 중이면 true (끄는 동안 다른 끌기·다시 그리기를 막음)
 const newItemId = () => 'i' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 function ruleItemsHtml(key) {
     const arr = S()[key];
-    return arr.map(it => `<div class="gpen-item ${it.on ? '' : 'gpen-item-off'}" data-id="${esc(it.id)}"><span class="gpen-handle" title="끌어서 순서 바꾸기"><i class="fa-solid fa-grip-vertical"></i></span><span class="gpen-item-text">${esc(it.text)}</span><button type="button" class="gpen-switch ${it.on ? 'gpen-on' : ''}" data-itog role="switch" aria-checked="${it.on ? 'true' : 'false'}" title="켜기/끄기"></button><button type="button" class="gpen-iconbtn gpen-item-del" data-idel title="삭제"><i class="fa-solid fa-trash"></i></button></div>`).join(''); // v0.10.2: 비어 있으면 아무것도 안 보임
+    return arr.map(it => `<div class="gpen-item ${it.on ? '' : 'gpen-item-off'}" data-id="${esc(it.id)}"><span class="gpen-handle" title="끌어서 순서 바꾸기"><i class="fa-solid fa-grip-vertical"></i></span><span class="gpen-item-text">${esc(it.text)}</span><button type="button" class="gpen-switch ${it.on ? 'gpen-on' : ''}" data-itog role="switch" aria-checked="${it.on ? 'true' : 'false'}" title="켜기/끄기"></button><button type="button" class="gpen-iconbtn gpen-item-del" data-idel title="삭제"><i class="fa-solid fa-trash"></i></button></div>`).join(''); // 비어 있으면 아무것도 안 보임
 }
-function ruleListHtml(key) { // v0.10.1: 입력칸 → 추가 버튼 → 목록 순서 (항목은 아래로 쌓임)
+function ruleListHtml(key) {
     const input = key === 'banned'
         ? `<input type="text" class="text_pole gpen-add-input" data-add-in="${key}" placeholder="${RULE_LISTS[key].placeholder}" autocomplete="off">`
         : `<textarea class="text_pole gpen-add-input" rows="2" data-add-in="${key}" placeholder="${RULE_LISTS[key].placeholder}"></textarea>`;
@@ -1142,7 +1138,7 @@ function renderPanel(root) {
     const st = S();
     const cm = ctx().extensionSettings.connectionManager;
     const profiles = cm?.profiles || [];
-    if (st.profileId && cm && !profiles.some(p => p.id === st.profileId)) { st.profileId = ''; save(); } // 삭제된 프로필은 선택 안 함으로
+    if (st.profileId && cm && !profiles.some(p => p.id === st.profileId)) { st.profileId = ''; save(); }
     const opt = (v, label, cur) => `<option value="${esc(v)}" ${String(cur) === String(v) ? 'selected' : ''}>${esc(label)}</option>`;
     const chip = m => `<button type="button" class="gpen-btn gpen-chip ${st[MODE[m].flag] ? 'gpen-on' : ''}" data-flag="${MODE[m].flag}"><i class="fa-solid ${MODE[m].icon}"></i><span>${MODE[m].label}</span></button>`;
     const segBtn = (k, v, label) => `<button type="button" class="gpen-btn gpen-seg ${st[k] === v ? 'gpen-on' : ''}" data-seg="${k}" data-v="${v}"><span>${label}</span></button>`;
@@ -1258,9 +1254,8 @@ function renderPanel(root) {
         if (f === 'dir') dirOpen = open; else if (f === 'gen') genOpen = open; else if (f === 'punct') punctOpen = open; else if (f === 'ban') banOpen = open; else if (f === 'std') stdOpen = open; else lenOpen = open;
     });
     root.on('change.gpen', 'select[data-k]', function () { S()[$(this).data('k')] = this.value; save(); });
-    root.on('change.gpen', '[data-toggle="sheetRef"]', function () { S().sheetRef = this.checked ? 'on' : 'off'; save(); }); // v0.10.11: 시트 참고를 켜기/끄기 버튼에서 한 줄 토글로
+    root.on('change.gpen', '[data-toggle="sheetRef"]', function () { S().sheetRef = this.checked ? 'on' : 'off'; save(); });
 
-    /* v0.10.0 대필 설정 목록 (v0.10.1: 이름 변경, v0.10.2: 손잡이 끌기 복귀): 추가 / 켜기·끄기 / 삭제 / 손잡이를 끌어 순서 바꾸기 */
     const refreshRuleList = key => { if (!ruleDragging) root.find(`[data-list="${key}"]`).html(ruleItemsHtml(key)); };
     const addRuleItems = key => {
         const inp = root.find(`[data-add-in="${key}"]`);
@@ -1270,7 +1265,7 @@ function renderPanel(root) {
         for (let t of parts) {
             t = t.replace(/\s+/g, ' ').trim(); // 줄바꿈은 공백 한 칸으로
             if (!t) continue;
-            if (key === 'banned' && arr.some(i => i.text === t)) continue; // 같은 금지어는 한 번만
+            if (key === 'banned' && arr.some(i => i.text === t)) continue;
             arr.push({ id: newItemId(), text: t, on: true }); added++;
         }
         if (!added) return;
@@ -1285,26 +1280,26 @@ function renderPanel(root) {
         const { row, item } = ruleOf(this); if (!item) return;
         item.on = !item.on; save();
         row.toggleClass('gpen-item-off', !item.on);
-        $(this).toggleClass('gpen-on', item.on).attr('aria-checked', item.on ? 'true' : 'false'); // v0.10.1: 토글 모양
+        $(this).toggleClass('gpen-on', item.on).attr('aria-checked', item.on ? 'true' : 'false');
     });
     root.on('click.gpen', '[data-idel]', function () {
         const { key, item } = ruleOf(this); if (!item) return;
         S()[key] = S()[key].filter(i => i !== item); save(); refreshRuleList(key);
     });
-    root.on('pointerdown.gpen', '.gpen-handle', function (e) { // v0.10.2: 손잡이를 잡았을 때만 끌림. 끄는 항목은 손가락을 따라 움직이고, 나머지는 부드럽게 비켜섬. 놓으면 제자리로 안착한 뒤 순서를 저장
+    root.on('pointerdown.gpen', '.gpen-handle', function (e) { // 손잡이를 잡았을 때만 끌림. 끄는 항목은 손가락을 따라 움직이고, 나머지는 부드럽게 비켜섬. 놓으면 제자리로 안착한 뒤 순서를 저장
         if (ruleDragging || e.button > 0) return;
         const el = $(this).closest('.gpen-item')[0], listEl = $(el).closest('[data-list]')[0];
         if (!el || !listEl) return;
         const key = listEl.getAttribute('data-list'), id = el.getAttribute('data-id');
         const items = $(listEl).children('.gpen-item').get(), d = items.indexOf(el);
-        if (d < 0 || items.length < 2) return; // 항목이 1개면 끌 일이 없음
+        if (d < 0 || items.length < 2) return;
         e.preventDefault();
         ruleDragging = true;
         const gap = parseFloat(getComputedStyle(listEl).rowGap) || 8;
         const rects = items.map(n => n.getBoundingClientRect());
         const hs = rects.map(r => r.height), mids = rects.map(r => r.top + r.height / 2); // 끌기 시작 때의 위치만 기준으로 삼음 (끄는 동안 DOM 순서는 안 바꿈)
         const y0 = (e.originalEvent || e).clientY, dh = hs[d] + gap;
-        let target = d; // 놓았을 때 들어갈 자리
+        let target = d;
         $(el).addClass('gpen-dragging'); $(listEl).addClass('gpen-list-drag');
         const place = () => items.forEach((n, j) => { // 끄는 항목이 지나간 자리만큼 나머지를 위·아래로 밀어 자리를 만듦
             if (j === d) return;
@@ -1314,7 +1309,7 @@ function renderPanel(root) {
         const move = ev => {
             const dy = (ev.originalEvent || ev).clientY - y0;
             el.style.transform = `translateY(${dy}px)`;
-            const c = mids[d] + dy; // 끄는 항목의 현재 가운데 높이
+            const c = mids[d] + dy;
             let t = d;
             for (let j = d + 1; j < items.length; j++) if (c > mids[j]) t = j;
             for (let j = d - 1; j >= 0; j--) if (c < mids[j]) t = j;
@@ -1322,7 +1317,7 @@ function renderPanel(root) {
         };
         const end = () => {
             $(document).off('.gpendrag');
-            let off = 0; // 끄는 항목이 안착할 자리까지의 거리
+            let off = 0;
             if (target > d) for (let j = d + 1; j <= target; j++) off += hs[j] + gap;
             else if (target < d) for (let j = target; j < d; j++) off -= hs[j] + gap;
             $(el).removeClass('gpen-dragging').addClass('gpen-settling');
@@ -1339,7 +1334,7 @@ function renderPanel(root) {
     const refreshDeco = () => root.find('.gpen-deco-body').html(decoHtml());
     const refreshPreview = () => root.find('.gpen-deco-preview .gpen-icon').attr('style', iconStyle(decoSel) + 'cursor:default').html(iconInner(decoSel));
     const warn = msg => { try { window.toastr?.warning(msg); } catch { /* 무시 */ } };
-    root.on('click.gpen', '[data-ipane]', function () { // 누른 칸만 열고, 열린 칸을 다시 누르면 닫음
+    root.on('click.gpen', '[data-ipane]', function () {
         const k = $(this).attr('data-ipane');
         iconPane = iconPane === k ? '' : k;
         root.find('[data-ipane]').each(function () { $(this).toggleClass('gpen-on', $(this).attr('data-ipane') === iconPane); });

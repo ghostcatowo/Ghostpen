@@ -67,8 +67,8 @@
 .gpen-btn i { margin: 0; line-height: 1; }
 .gpen-btn:hover { border-color: var(--SmartThemeQuoteColor); }
 .gpen-btn.gpen-dim { opacity: 0.4; pointer-events: none; }
-.gpen-restore-btn, .gpen-copy-all, .gpen-clear, .gpen-copy-one { min-height: 34px; } /* v0.10.1: 원문 복원·전체 복사·지우기는 같은 크기 (다른 버튼 40px보다 낮게) */
-.gpen-btn.gpen-wide { flex: 1 1 100%; } /* 가로 한 줄 전체 */
+.gpen-restore-btn, .gpen-copy-all, .gpen-clear, .gpen-copy-one { min-height: 34px; } /* 원문 복원·전체 복사·지우기는 같은 크기 (다른 버튼 40px보다 낮게) */
+.gpen-btn.gpen-wide { flex: 1 1 100%; }
 
 /* 켜짐/선택 상태 */
 .gpen-chip, .gpen-seg { opacity: 0.55; }
@@ -146,7 +146,7 @@
     margin: 0;
 }
 
-.gpen-field > label { font-size: 0.95em; } /* v0.10.11: 버튼·접이식 칸과 같은 글자 크기로 통일 */
+.gpen-field > label { font-size: 0.95em; } /* 버튼·접이식 칸과 같은 글자 크기로 통일 */
 
 /* 접이식 칸: 글자 수·문장 부호·방향 지시·생성 옵션(.gpen-fold) / 아이콘 꾸미기 안의 색 칸(.gpen-colorfold) / 화면 설정 펼침 칸(.gpen-ipane) */
 .gpen-fold, .gpen-colorfold, .gpen-ipane {
@@ -169,7 +169,7 @@
     font-size: 0.95em;
     display: flex;
     align-items: center;
-    justify-content: center; /* 제목 글자 가운데 정렬 */
+    justify-content: center;
     cursor: pointer;
 }
 
@@ -203,7 +203,7 @@
     gap: 10px;
 }
 
-.gpen-step-btn, .gpen-dstep-btn { min-width: 32px; min-height: 32px; padding: 0 8px; } /* v0.10.11: 숫자 앞뒤 − · + 를 작고 가지런하게 */
+.gpen-step-btn, .gpen-dstep-btn { min-width: 32px; min-height: 32px; padding: 0 8px; } /* 숫자 앞뒤 − · + 를 작고 가지런하게 */
 
 .gpen-step-val {
     min-width: 3.5em;
@@ -219,7 +219,6 @@
     justify-content: space-between;
     gap: 8px;
     margin-bottom: 12px;
-    /* v0.10.1: 글자를 줄이던 font-size 0.85em을 없애 원문 복원 버튼과 글자 크기를 맞춤 */
 }
 
 .gpen-log {
@@ -367,7 +366,6 @@
 .gpen-deco-preview { display: flex; justify-content: center; align-items: center; height: 88px; margin: 0 0 12px; padding: 0; overflow: hidden; box-sizing: border-box; }
 .gpen-deco-body > .gpen-row:first-child { margin-bottom: 14px; }
 
-/* 접이식 안의 마지막 항목은 아래 여백 없음 */
 .gpen-fold > :last-child, .gpen-ipane > :last-child, .gpen-deco-body > :last-child, .gpen-colorrow > :last-child { margin-bottom: 0; }
 
 /* 설정의 시점 버튼 2열: 강도·분량 버튼처럼 가운데 정렬, 올인원은 한 줄 전체 (위의 한 줄 규칙보다 뒤에 있어서 이긴다) */
@@ -399,7 +397,7 @@
 .gpen-row.gpen-dselgrid { grid-auto-flow: row; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
 .gpen-dselgrid > .gpen-seg { grid-column: span 2; }
 
-/* v0.10.3 대필 설정: 금지어·상시 요청 (입력칸 → 추가 버튼 → 목록. 항목 = 손잡이 / 글 / 토글 / 휴지통) */
+/* 대필 설정: 금지어·상시 요청 (입력칸 → 추가 버튼 → 목록. 항목 = 손잡이 / 글 / 토글 / 휴지통) */
 .gpen-addrow { display: flex; flex-direction: column; gap: 8px; margin: 0 0 8px; }
 .gpen-addrow .gpen-add-input { width: 100%; min-width: 0; margin: 0; box-sizing: border-box; }
 .gpen-add-btn { width: 100%; box-sizing: border-box; }
@@ -414,15 +412,15 @@
     background: var(--SmartThemeBlurTintColor);
     box-sizing: border-box;
     position: relative;
-    transition: transform 0.15s ease; /* v0.10.2: 다른 항목이 비켜서는 모션 */
+    transition: transform 0.15s ease; /* 다른 항목이 비켜서는 모션 */
 }
 .gpen-item.gpen-dragging { transition: none; z-index: 2; border-color: var(--SmartThemeQuoteColor); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35); } /* 끄는 중: 손가락을 바로 따라옴 */
 .gpen-item.gpen-settling { z-index: 2; border-color: var(--SmartThemeQuoteColor); } /* 놓은 뒤: 제자리로 안착 */
 .gpen-list.gpen-list-drag { user-select: none; -webkit-user-select: none; }
-.gpen-list:empty { display: none; } /* v0.10.2: 비어 있으면 안 보임 */
+.gpen-list:empty { display: none; }
 .gpen-addrow:has(+ .gpen-list:empty) { margin-bottom: 0; }
 .gpen-item.gpen-item-off .gpen-item-text { opacity: 0.45; }
-.gpen-handle { /* v0.10.2: 끄는 손잡이 */
+.gpen-handle {
     flex: 0 0 auto;
     align-self: stretch;
     display: flex;
@@ -483,7 +481,7 @@ button.gpen-switch::after {
 button.gpen-switch.gpen-on { background: var(--SmartThemeQuoteColor); }
 button.gpen-switch.gpen-on::after { transform: translateX(14px); }
 
-/* v0.10.11: 생성 옵션의 한 줄 토글 (이름 왼쪽, 알약 스위치 오른쪽) */
+/* 생성 옵션의 한 줄 토글 (이름 왼쪽, 알약 스위치 오른쪽) */
 .gpen-toggle-row {
     display: flex;
     align-items: center;
