@@ -1,6 +1,6 @@
-// Ghostpen v0.10.17 - SillyTavern 대필 확장 (버전을 올릴 때 이 주석과 아래 VERSION 두 곳을 같이 고칠 것)
+// Ghostpen v0.10.18 - SillyTavern 대필 확장 (버전을 올릴 때 이 주석과 아래 VERSION 두 곳을 같이 고칠 것)
 const MODULE = 'ghostpen';
-const VERSION = '0.10.17';
+const VERSION = '0.10.18';
 const RULES_TITLE = '대필 설정'; // 이름을 바꾸려면 여기만 고치면 됨
 // 레이아웃을 추가할 때 고칠 곳: 여기 / buildBar의 레이아웃 분기와 클래스 지우기 / 설정 화면의 레이아웃 버튼 목록 / style.css의 #send_form.gpen-<값> 규칙
 const LAYOUTS = ['row', 'custom', 'ded1', 'ded2']; // ded1 = 전용1(비행기 윗줄), ded2 = 전용2(비행기 아랫줄). 목록에 없는 값은 'row'로 처리
@@ -479,6 +479,23 @@ function loreChunks(v, out = []) {
     return out;
 }
 
+// SillyTavern이 로어북 예산 계산에 넘기는 컨텍스트 크기(토큰)를 현재 API에 맞게 찾는다
+function loreMaxContext(c) {
+    const pos = v => { const n = Number(v); return Number.isFinite(n) && n > 0 ? n : 0; };
+    for (const fnName of ['getMaxContextSize', 'getMaxPromptTokens']) {
+        if (typeof c[fnName] !== 'function') continue;
+        try {
+            const n = pos(c[fnName]());
+            if (n) return n;
+        } catch { /* 무시하고 아래 설정값으로 */ }
+    }
+    const api = String(c.mainApi ?? c.main_api ?? '').toLowerCase();
+    const oai = pos(c.chatCompletionSettings?.openai_max_context ?? c.oai_settings?.openai_max_context);
+    const general = pos(c.maxContext) || pos(c.textGenerationSettings?.max_context) || pos(c.textCompletionSettings?.max_context)
+        || pos(c.koboldSettings?.max_context) || pos(c.novelSettings?.max_context);
+    return (api === 'openai' ? (oai || general) : (general || oai)) || 8192;
+}
+
 async function getLoreText(c, st, draftText) {
     if (st.loreRef === 'off') return { text: '', note: ' / 로어북 끔' };
     let fn = typeof c.getWorldInfoPrompt === 'function' ? c.getWorldInfoPrompt : null;
@@ -501,7 +518,7 @@ async function getLoreText(c, st, draftText) {
             creatorNotes: ch?.creator_notes || '',
             trigger: 'normal',
         };
-        const res = await fn(chat, Number(c.maxContext) || 8192, true, globalScanData);
+        const res = await fn(chat, loreMaxContext(c), true, globalScanData);
         let chunks = [];
         if (typeof res === 'string') chunks = loreChunks(res);
         else if (res && typeof res === 'object') {
