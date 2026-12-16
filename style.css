@@ -192,6 +192,8 @@
 }
 [data-fold="gen"] .gpen-field:not(.gpen-inline):has(> .gpen-step) > label { flex: 1 1 auto; min-width: 0; }
 [data-fold="gen"] .gpen-field:not(.gpen-inline):has(> .gpen-step) > .gpen-step { flex: 0 0 auto; gap: 8px; }
+/* 생성 옵션: 항목 사이 여백을 10px로 좁게 (마지막 항목은 아래 .gpen-fold > :last-child 규칙이 0으로 덮음) */
+[data-fold="gen"] .gpen-field, [data-fold="gen"] .gpen-toggle-row { margin-bottom: 10px; }
 
 /* 화면 설정 펼침 칸(레이아웃): 배치 줄과 정렬 줄 사이는 얇은 가로줄로 나누고 위아래 여백을 같게 (14px - 4px = 10px / 패딩 10px) */
 [data-ipane-body="place"] .gpen-row + .gpen-row { margin-top: -4px; padding-top: 10px; border-top: 1px solid var(--SmartThemeBorderColor); }
@@ -487,8 +489,8 @@ button.gpen-switch.gpen-on::after { transform: translateX(14px); }
     align-items: center;
     justify-content: space-between;
     gap: 10px;
-    min-height: 40px;
-    margin: 0 0 16px;
+    min-height: 32px;
+    margin: 0 0 10px;
     font-size: 0.95em;
 }
 .gpen-toggle-row > span { flex: 1 1 auto; min-width: 0; }
