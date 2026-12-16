@@ -1,6 +1,6 @@
-// Ghostpen v0.10.18 - SillyTavern 대필 확장 (버전을 올릴 때 이 주석과 아래 VERSION 두 곳을 같이 고칠 것)
+// Ghostpen v0.10.19 - SillyTavern 대필 확장 (버전을 올릴 때 이 주석과 아래 VERSION 두 곳을 같이 고칠 것)
 const MODULE = 'ghostpen';
-const VERSION = '0.10.18';
+const VERSION = '0.10.19';
 const RULES_TITLE = '대필 설정'; // 이름을 바꾸려면 여기만 고치면 됨
 // 레이아웃을 추가할 때 고칠 곳: 여기 / buildBar의 레이아웃 분기와 클래스 지우기 / 설정 화면의 레이아웃 버튼 목록 / style.css의 #send_form.gpen-<값> 규칙
 const LAYOUTS = ['row', 'custom', 'ded1', 'ded2']; // ded1 = 전용1(비행기 윗줄), ded2 = 전용2(비행기 아랫줄). 목록에 없는 값은 'row'로 처리
@@ -122,6 +122,14 @@ const SYSTEM_PROMPT = [
     `- Write dialogue inside double or curly double quotes to match the draft, and include actions, reactions, emotions, and sensations of {{char}} or NPCs only if they are in the draft.`,
     ``,
     OUTPUT_LANGUAGE,
+].join('\n');
+
+// 로어북([World Info])이 실제로 들어온 요청에만 [Output] 바로 앞에 끼움 (buildMessages)
+const WORLD_INFO_RULES = [
+    `[World Info]`,
+    `- When [World Info] is present, treat its facts, settings, timeline, character relationships, and terminology as established background information and follow them consistently. Do not arbitrarily alter them or invent details that contradict [World Info].`,
+    `- When <draft> or [Request] relates to events, characters, places, items, or background recorded in [World Info], refer to that information to verify facts and context, and reflect it within the scope of the content and intent of <draft> and [Request]. Do not guess or distort details that are stated in [World Info].`,
+    `- Use [World Info] as reference material to support the factual accuracy and context of <draft> and [Request]. Do not add events, actions, dialogue, emotions, or new developments that are not in <draft> or [Request] just because you are reflecting [World Info], and do not use details unrelated to the current scene.`,
 ].join('\n');
 
 // 문장 부호 보정 (설정에서 켰을 때만 사용자 메시지의 [Point of view] 바로 뒤에 끼움. 1·3인칭·고정X 대필 전용이고 캐릭터는 이 경로를 쓰지 않음)
@@ -301,8 +309,14 @@ function buildMessages(input, mode, st, request = '', subInput = null, loreText 
         `<draft>\n${hasInput ? draftText : ''}\n</draft>`,
         ...(reqAll ? [sub(`${REQUEST_INSTRUCTION}\n<request>\n${reqAll}\n</request>`)] : []),
     ];
+    let sysPrompt = SYSTEM_PROMPT.replace(PRIORITY_LINE, priorityLine(st.punct === 'on', banned.length > 0));
+    if (loreText) {
+        sysPrompt = sysPrompt
+            .replace('what actually happened in [Recent chat]', 'what actually happened in [Recent chat] and [World Info]')
+            .replace('\n\n[Output]\n', `\n\n${WORLD_INFO_RULES}\n\n[Output]\n`);
+    }
     return [
-        { role: 'system', content: sub(SYSTEM_PROMPT.replace(PRIORITY_LINE, priorityLine(st.punct === 'on', banned.length > 0))) },
+        { role: 'system', content: sub(sysPrompt) },
         { role: 'user', content: userChunks.join('\n\n') },
     ];
 }
