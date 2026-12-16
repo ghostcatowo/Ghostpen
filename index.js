@@ -1,6 +1,6 @@
-// Ghostpen v0.10.16 - SillyTavern 대필 확장 (버전을 올릴 때 이 주석과 아래 VERSION 두 곳을 같이 고칠 것)
+// Ghostpen v0.10.17 - SillyTavern 대필 확장 (버전을 올릴 때 이 주석과 아래 VERSION 두 곳을 같이 고칠 것)
 const MODULE = 'ghostpen';
-const VERSION = '0.10.16';
+const VERSION = '0.10.17';
 const RULES_TITLE = '대필 설정'; // 이름을 바꾸려면 여기만 고치면 됨
 // 레이아웃을 추가할 때 고칠 곳: 여기 / buildBar의 레이아웃 분기와 클래스 지우기 / 설정 화면의 레이아웃 버튼 목록 / style.css의 #send_form.gpen-<값> 규칙
 const LAYOUTS = ['row', 'custom', 'ded1', 'ded2']; // ded1 = 전용1(비행기 윗줄), ded2 = 전용2(비행기 아랫줄). 목록에 없는 값은 'row'로 처리
@@ -474,6 +474,7 @@ function loreChunks(v, out = []) {
     } else if (v && typeof v === 'object') {
         if ('entries' in v) loreChunks(v.entries, out);
         else if (typeof v.content === 'string') loreChunks(v.content, out);
+        else for (const item of Object.values(v)) loreChunks(item, out);
     }
     return out;
 }
@@ -504,7 +505,10 @@ async function getLoreText(c, st, draftText) {
         let chunks = [];
         if (typeof res === 'string') chunks = loreChunks(res);
         else if (res && typeof res === 'object') {
-            chunks = loreChunks([res.worldInfoBefore, res.worldInfoAfter, res.worldInfoExamples, res.worldInfoDepth]);
+            chunks = loreChunks([
+                res.worldInfoBefore, res.worldInfoAfter, res.worldInfoExamples, res.worldInfoDepth,
+                res.anBefore, res.anAfter, res.outletEntries,
+            ]);
             if (!chunks.length) chunks = loreChunks(res.worldInfoString);
         }
         const text = [...new Set(chunks)].join('\n').trim();
