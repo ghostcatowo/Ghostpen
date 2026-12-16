@@ -1,6 +1,6 @@
-// Ghostpen v0.10.14 - SillyTavern 대필 확장 (버전을 올릴 때 이 주석과 아래 VERSION 두 곳을 같이 고칠 것)
+// Ghostpen v0.10.15 - SillyTavern 대필 확장 (버전을 올릴 때 이 주석과 아래 VERSION 두 곳을 같이 고칠 것)
 const MODULE = 'ghostpen';
-const VERSION = '0.10.14';
+const VERSION = '0.10.15';
 const RULES_TITLE = '대필 설정'; // 이름을 바꾸려면 여기만 고치면 됨
 // 레이아웃을 추가할 때 고칠 곳: 여기 / buildBar의 레이아웃 분기와 클래스 지우기 / 설정 화면의 레이아웃 버튼 목록 / style.css의 #send_form.gpen-<값> 규칙
 const LAYOUTS = ['row', 'custom', 'ded1', 'ded2']; // ded1 = 전용1(비행기 윗줄), ded2 = 전용2(비행기 아랫줄). 목록에 없는 값은 'row'로 처리
@@ -28,6 +28,7 @@ const DEFAULTS = {
     timeoutSec: 120,
     sendDir: 'on',        // 응답 방향 지시: 전송한 메시지의 // 줄을 캐릭터 반응 지시로 쓸지 (on | off)
     sheetRef: 'on',       // 캐릭터·페르소나 시트: 대필 시 캐릭터 설명과 페르소나를 포함할지 (on | off)
+    loreRef: 'on',        // 로어북 참고: 대필 시 로어북(월드 인포)을 포함할지 (on | off)
     punct: 'off',         // 문장 부호: 대필 결과에서 따옴표가 빠진 대사(" ")·속마음(' ')에 따옴표를 붙일지 (on | off). 1·3인칭·고정X 대필에만 적용, 캐릭터는 제외
     banned: [],           // 금지어 목록: [{ id, text, on }] 위에서부터 보이는 순서. 켜진 것만 대필 프롬프트에 들어감 (대필 3개 시점 전용)
     standing: [],         // 상시 요청 목록: [{ id, text, on }]. 켜진 것만 [Request]에 합쳐짐 (대필 3개 시점 전용)
@@ -269,7 +270,7 @@ function composeRequest(once, standing) {
     return once ? `${STANDING_HEAD}\n${list}\n\n${ONCE_HEAD}\n${once}` : `${STANDING_HEAD}\n${list}`;
 }
 
-function buildMessages(input, mode, st, request = '', subInput = null) {
+function buildMessages(input, mode, st, request = '', subInput = null, loreText = '') {
     const c = ctx();
     const ch = (c.characterId !== undefined && c.characters) ? c.characters[c.characterId] : null;
     const persona = c.powerUserSettings?.persona_description || '';
@@ -286,6 +287,7 @@ function buildMessages(input, mode, st, request = '', subInput = null) {
             `[Character description: ${ch?.name || c.name2 || ''}]\n${ch?.description || '(none)'}`,
             `[Persona of {{user}}: ${c.name1 || ''}]\n${persona || '(none)'}`,
         ] : []),
+        ...(loreText ? [`[World Info]\n${loreText}`] : []),
         `[Recent chat]\n${recent || '(none)'}`,
         PERSPECTIVE[mode],
         ...(st.punct === 'on' ? [PUNCTUATION] : []),
@@ -463,6 +465,36 @@ function classifyEnd(p, maxTokens) {
     return { status: '종료 사유 미확인', kind: 'unknown' };
 }
 
+async function getLoreText(c, st, draftText) {
+    if (st.loreRef === 'off') return { text: '', note: ' / 로어북 끔' };
+    let fn = typeof c.getWorldInfoPrompt === 'function' ? c.getWorldInfoPrompt : null;
+    if (!fn) {
+        try {
+            const mod = await import('../../../world-info.js');
+            if (typeof mod.getWorldInfoPrompt === 'function') fn = mod.getWorldInfoPrompt;
+        } catch { /* 불러올 수 없으면 미지원으로 처리 */ }
+    }
+    if (!fn) return { text: '', note: ' / 로어북 미지원' };
+    try {
+        const chat = [...(c.chat || []).filter(m => !m.is_system && m.mes).map(m => `${m.name}: ${m.mes}`), draftText].filter(t => String(t || '').trim()).reverse();
+        const ch = (c.characterId !== undefined && c.characters) ? c.characters[c.characterId] : null;
+        const globalScanData = {
+            personaDescription: c.powerUserSettings?.persona_description || '',
+            characterDescription: ch?.description || '',
+            characterPersonality: ch?.personality || '',
+            characterDepthPrompt: ch?.extensions?.depth_prompt?.prompt || '',
+            scenario: ch?.scenario || '',
+            creatorNotes: ch?.creator_notes || '',
+            trigger: 'normal',
+        };
+        const res = await fn(chat, Number(c.maxContext) || 8192, true, globalScanData);
+        const raw = typeof res === 'string' ? res : (res?.worldInfoString || [res?.worldInfoBefore, res?.worldInfoAfter].filter(Boolean).join('\n'));
+        return { text: String(raw || '').trim(), note: '' };
+    } catch {
+        return { text: '', note: ' / 로어북 조회 실패' };
+    }
+}
+
 async function runGhostpen(mode) {
     const c = ctx();
     const st = S();
@@ -542,8 +574,10 @@ async function runGhostpen(mode) {
         if (conn.resolveError) throw conn.resolveError;
         if (conn.missing) throw fail('선택한 연결 프로필을 찾을 수 없어요. 프로필이 삭제됐을 수 있어요. 설정에서 다시 고르거나 "선택 안 함"으로 바꿔 주세요.', '연결 프로필 없음');
         go('요청 구성');
+        const lore = await getLoreText(c, st, rawText);
+        if (lore.note) rec.modeText += lore.note;
         const subInput = c.substituteParams ? c.substituteParams(input) : input;
-        const messages = buildMessages(input, pick, st, request, subInput);
+        const messages = buildMessages(input, pick, st, request, subInput, lore.text);
         rec.request = `메시지 ${messages.length}개 / 시스템 ${messages[0].content.length}자 / 사용자 ${messages[1].content.length}자`;
 
         let res;
@@ -1201,7 +1235,8 @@ function renderPanel(root) {
             <div class="gpen-field"><label>연결 프로필</label>
               <select class="text_pole" data-k="profileId">${opt('', '선택 안 함', st.profileId)}${profiles.map(p => opt(p.id, p.name, st.profileId)).join('')}</select></div>
             <div class="gpen-toggle-row"><span>캐릭터·유저 시트 참고</span><label class="gpen-switch"><input type="checkbox" data-toggle="sheetRef" ${st.sheetRef !== 'off' ? 'checked' : ''} aria-label="캐릭터·유저 시트 참고"><span class="gpen-slider"></span></label></div>
-            <div class="gpen-field"><label>참고할 최근 채팅 수</label>${step('recent', 0, 20, 1, st.recent)}</div>
+            <div class="gpen-toggle-row"><span>로어북 참고</span><label class="gpen-switch"><input type="checkbox" data-toggle="loreRef" ${st.loreRef !== 'off' ? 'checked' : ''} aria-label="로어북 참고"><span class="gpen-slider"></span></label></div>
+            <div class="gpen-field"><label>참고 채팅 수</label>${step('recent', 0, 20, 1, st.recent)}</div>
             <div class="gpen-field"><label>시간 제한 (초)</label>${step('timeoutSec', 10, 600, 10, st.timeoutSec)}</div>
             <div class="gpen-field"><label>최대 출력 토큰</label>${step('maxTokens', 1000, 32000, 500, st.maxTokens)}</div>
           </details>
@@ -1255,6 +1290,7 @@ function renderPanel(root) {
     });
     root.on('change.gpen', 'select[data-k]', function () { S()[$(this).data('k')] = this.value; save(); });
     root.on('change.gpen', '[data-toggle="sheetRef"]', function () { S().sheetRef = this.checked ? 'on' : 'off'; save(); });
+    root.on('change.gpen', '[data-toggle="loreRef"]', function () { S().loreRef = this.checked ? 'on' : 'off'; save(); });
 
     const refreshRuleList = key => { if (!ruleDragging) root.find(`[data-list="${key}"]`).html(ruleItemsHtml(key)); };
     const addRuleItems = key => {
