@@ -1,6 +1,6 @@
-// Ghostpen v0.10.21 - SillyTavern 대필 확장 (버전을 올릴 때 이 주석과 아래 VERSION 두 곳을 같이 고칠 것)
+// Ghostpen v0.10.22 - SillyTavern 대필 확장 (버전을 올릴 때 이 주석과 아래 VERSION 두 곳을 같이 고칠 것)
 const MODULE = 'ghostpen';
-const VERSION = '0.10.21';
+const VERSION = '0.10.22';
 const RULES_TITLE = '대필 설정'; // 이름을 바꾸려면 여기만 고치면 됨
 // 레이아웃을 추가할 때 고칠 곳: 여기 / buildBar의 레이아웃 분기와 클래스 지우기 / 설정 화면의 레이아웃 버튼 목록 / style.css의 #send_form.gpen-<값> 규칙
 const LAYOUTS = ['row', 'custom', 'ded1', 'ded2']; // ded1 = 전용1(비행기 윗줄), ded2 = 전용2(비행기 아랫줄). 목록에 없는 값은 'row'로 처리
@@ -753,6 +753,7 @@ function cancelRun(why = '') { // 진행 중인 대필·캐릭터를 즉시 취�
     if (run.char) { // 채팅 모델 생성은 ST의 중지를 부르고, 입력칸이 비어 있으면 초안을 되돌림
         const wasRev = !!run.revise; // 응답 수정은 입력창을 건드리지 않으므로 원문 복원도 하지 않음
         run = null; setBusy(m, false);
+        if (wasRev) revWaveEnd();
         diagFinish('취소', why); stopChatGeneration(); clearDirection(); if (!wasRev) restoreIfEmpty();
         return;
     }
@@ -847,7 +848,7 @@ function restoreIfEmpty() { // 입력칸이 비어 있을 때만 초안을 되�
 function endCharacter(how) { // 응답 생성이 끝나거나 중지되면 쪽지를 빼고 일반 상태로 (원문은 복원용으로 남김)
     if (how === '정상' && pendingDir && ['quiet', 'impersonate'].includes(genType)) return;
     clearDirection();
-    if (run?.char) { const m = run.mode; run = null; setBusy(m, false); }
+    if (run?.char) { const m = run.mode, wasRev = !!run.revise; run = null; setBusy(m, false); if (wasRev) revWaveEnd(); }
     diagFinish(how);
 }
 
@@ -1098,7 +1099,9 @@ async function startRevise(instr, tgt) {
     const id = ++runCounter;
     const rv = { idx: tgt.idx, swipeId: tgt.swipeId, swipesBefore: tgt.swipeCount, targetChars: tgt.text.length, instruction: instr.slice(0, 1000) };
     run = { id, mode: 'revise', char: true, revise: true, cancelled: false }; // char: true → 방향 지시(//) 재주입이 건너뛰고, 종료 때 endCharacter가 정리함
+    run.revChar = reviseCharName(); // 통통 문구에 쓸 캐릭터 이름 (시작할 때 한 번만 구함)
     setBusy('revise', true);
+    revWaveWatch(true); reviseWaveSync(); // 생성이 '...'로 시작하면 말풍선에 통통 문구를 보여 줌
     diagBegin('revise', instr, { mark: REVISE_MARK, rev: rv });
     let stage = '수정 지시 주입';
     try {
@@ -1122,6 +1125,7 @@ async function startRevise(instr, tgt) {
     } catch (e) {
         if (!run || run.id !== id) return ''; // 취소·중지는 실패 아님
         run = null; setBusy('revise', false);
+        revWaveEnd();
         clearDirection();
         try { stopChatGeneration(); } catch { /* 무시 */ }
         const d = diag, f = diagFields(); diagDrop();
@@ -1154,7 +1158,7 @@ function openReviseModal() {
     reviseModal = true;
     const ov = $(`<div class="gpen-rev-ov"><div class="gpen-rev-box" role="dialog" aria-modal="true">
         <div class="gpen-rev-title"><i class="fa-solid fa-pen-to-square"></i><span>응답 수정</span></div>
-        <textarea class="text_pole gpen-rev-input" rows="8" placeholder="어떻게 고칠지 적어 주세요" autocomplete="off"></textarea>
+        <textarea class="text_pole gpen-rev-input" rows="8" autocomplete="off"></textarea>
         <div class="gpen-rev-btns"><button type="button" class="gpen-btn gpen-rev-cancel"><span>취소</span></button><button type="button" class="gpen-btn gpen-rev-go"><span>수정</span></button></div>
     </div></div>`);
     const box = ov.find('.gpen-rev-box'), ta = ov.find('.gpen-rev-input');
@@ -1181,6 +1185,65 @@ function reviseIconSync() { // 수정 중이면 아이콘을 스피너로 (다�
     const busy = !!run?.revise;
     $('.gpen-rev-btn').toggleClass('gpen-rev-busy', busy).toggleClass('fa-pen-to-square', !busy).toggleClass('fa-spinner fa-spin', busy);
 }
+
+/* 응답 수정 중 말풍선: 실제 채팅 데이터(ctx().chat[i].mes)는 건드리지 않고,
+   화면의 마지막 .mes_text가 '...'(또는 빈 값)인 동안만 글자마다 통통 튀는 문구로 덮어 보여 준다. */
+let waveObs = null;
+function iga(name) { // 이름 끝 받침에 따라 '이'/'가' (Ghost가, 벨이, 호랑이가)
+    const s = String(name ?? '').replace(/[\s)\]}>'"”’」』】]+$/, ''); // 끝의 공백·닫는 괄호·따옴표는 건너뛴다
+    const ch = s ? s[s.length - 1] : '';
+    const code = ch.charCodeAt(0) || 0;
+    if (code >= 0xAC00 && code <= 0xD7A3) return (code - 0xAC00) % 28 !== 0 ? '이' : '가'; // 한글 음절은 받침 있으면 '이'
+    if (ch >= '0' && ch <= '9') return '013678'.includes(ch) ? '이' : '가'; // 영·일·삼·육·칠·팔은 '이'
+    return '가'; // 영문·기타는 '가' (Ghost가)
+}
+const reviseCharName = () => {
+    try { const n = ctx().substituteParams ? ctx().substituteParams('{{char}}') : ''; return String(n || '').trim() || ctx().name2 || '캐릭터'; }
+    catch { return ctx().name2 || '캐릭터'; }
+};
+const revWaveText = name => `${name}${iga(name)} 다시 대답하고 있어요 ···`; // 마지막 가운데 점 3개(U+00B7)도 글자들과 같이 통통 튀게 개별 <span>으로 들어간다
+const revXml = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+function revWaveHtml(name) { // 글자마다 <span style="--i:N">, 공백은 gpen-rev-sp (마지막 가운데 점까지 모두 통통)
+    const chars = Array.from(revWaveText(name));
+    const inner = chars.map((ch, i) => ch === ' '
+        ? '<span class="gpen-rev-sp">&nbsp;</span>'
+        : `<span style="--i:${i}">${revXml(ch)}</span>`).join('');
+    return `<span class="gpen-rev-wave" data-gpen-wave="1">${inner}</span>`;
+}
+const revPlaceholderOnly = t => { // 아직 본문이 없거나 '...'·'…'만 있는 상태인지
+    const s = String(t ?? '').replace(/\u00a0/g, ' ').trim();
+    return s === '' || /^(?:\.{2,}|…+)$/.test(s);
+};
+function revWaveStop(restore) { // 우리가 넣은 표시만 빼고, 자리가 비었으면 '...'를 되돌려 둔다
+    try {
+        const w = document.querySelector('#chat > .mes:last-child .mes_text .gpen-rev-wave');
+        if (!w) return;
+        const parent = w.parentElement;
+        w.remove();
+        if (restore && parent && parent.childElementCount === 0 && !parent.textContent.trim()) parent.textContent = '...';
+    } catch { /* 무시 */ }
+}
+function revWaveWatch(on) { // 수정 중에만 #chat을 지켜본다 (평소에는 감시자 없음)
+    try {
+        if (!on) { if (waveObs) { waveObs.disconnect(); waveObs = null; } return; }
+        if (waveObs) return;
+        const chatEl = document.getElementById('chat');
+        if (!chatEl || typeof MutationObserver !== 'function') return;
+        waveObs = new MutationObserver(() => reviseWaveSync());
+        waveObs.observe(chatEl, { childList: true, subtree: true, characterData: true });
+    } catch { waveObs = null; }
+}
+function reviseWaveSync() { // run.revise일 때만 동작 — 일반 스와이프·다른 확장은 건드리지 않는다
+    try {
+        if (!run?.revise) { revWaveWatch(false); revWaveStop(true); return; }
+        const txt = document.querySelector('#chat > .mes:last-child .mes_text');
+        if (!txt) return;
+        if (txt.querySelector('.gpen-rev-wave')) return; // 이미 표시 중
+        if (!revPlaceholderOnly(txt.textContent)) { revWaveStop(true); return; } // 실제 응답이 들어오면 바로 원래대로 (감시는 run이 끝날 때까지 유지 — ST가 본문을 다시 비우면 또 보여 주기 위해)
+        txt.innerHTML = revWaveHtml(run.revChar || ctx().name2 || '캐릭터');
+    } catch { /* 표시만 실패해도 수정은 그대로 진행 */ }
+}
+function revWaveEnd() { revWaveWatch(false); revWaveStop(true); }
 function syncReviseButton() {
     try {
         $('#chat .gpen-rev-btn').remove();
@@ -1189,8 +1252,8 @@ function syncReviseButton() {
         if (!m || m.is_user || m.is_system) return; // 마지막이 내 메시지면 어디에도 안 붙임
         const mes = $('#chat > .mes').last();
         if (!mes.length) return;
-        let host = mes.find('.extraMesButtons').first();
-        if (!host.length) host = mes.find('.mes_buttons').first();
+        let host = mes.find('.mes_buttons').first(); // 버튼 줄 맨 오른쪽(order: 999)에 붙이려고 .mes_buttons를 먼저 찾음
+        if (!host.length) host = mes.find('.extraMesButtons').first();
         if (!host.length) {
             if (!revHostWarned) { revHostWarned = true; putSys('warn', '응답 수정 아이콘 자리를 찾지 못함', { note: '오류 아님. 메시지 버튼 줄을 찾지 못해 응답 수정 아이콘을 붙이지 못했어요. SillyTavern 버전을 확인해 보세요.', steps: '메시지 버튼 줄 검색' }); }
             return;
@@ -1200,7 +1263,7 @@ function syncReviseButton() {
     } catch { /* 아이콘이 안 붙어도 본 기능에는 영향 없음 */ }
 }
 let revTimer = null;
-const revSchedule = () => { clearTimeout(revTimer); revTimer = setTimeout(syncReviseButton, 150); }; // 메시지가 그려진 뒤에 붙이도록 잠깐 기다림
+const revSchedule = () => { clearTimeout(revTimer); revTimer = setTimeout(() => { syncReviseButton(); reviseWaveSync(); }, 20); }; // 메시지가 그려진 뒤에 붙이도록 아주 잠깐만 기다림 (스와이프 반응 지연 방지)
 function reviseUiInit() {
     $(document).on('click', '.gpen-rev-btn', () => { if (run?.revise) cancelRun('아이콘을 다시 눌러 취소'); else openReviseModal(); });
     try { const chatEl = document.getElementById('chat'); if (chatEl) new MutationObserver(revSchedule).observe(chatEl, { childList: true }); } catch { /* 무시 */ }
@@ -1777,8 +1840,9 @@ jQuery(() => {
         const on = (name, fn, core = true) => { const e = event_types?.[name]; if (e) eventSource.on(e, fn); else if (core) missing.push(name); };
         on('MESSAGE_SENT', async id => { cancelGhost('메시지 전송'); if (origKind === 'ghost') clearOriginal(); if (!(await applySendDirection(id))) { clearDirection(); keptReq = null; } }); // 대필 원문만 비움 (캐릭터·방향 지시 원문은 응답이 와야 지움). 방향 지시가 있으면 원문 보관 + 주입
         on('CHAT_CHANGED', () => { cancelGhost('채팅 변경'); endCharacter('채팅 변경'); clearOriginal(); keptReq = null; });
-        on('GENERATION_ENDED', () => endCharacter('정상'));
-        on('GENERATION_STOPPED', () => endCharacter('중지'));
+        on('GENERATION_ENDED', () => { endCharacter('정상'); reviseIconSync(); });
+        on('GENERATION_STOPPED', () => { endCharacter('중지'); reviseIconSync(); });
+        on('GENERATION_STARTED', () => { reviseIconSync(); reviseWaveSync(); }, false); // 아이콘 스피너·통통 문구를 즉시 반영
         // 대필 원문: 새 응답 생성이 시작되면 복원 아이콘 삭제 (스와이프·재생성·이어쓰기·백그라운드 생성은 제외). 캐릭터·방향 지시 원문은 아래 MESSAGE_RECEIVED에서 지움
         on('GENERATION_STARTED', (type, params, dryRun) => { if (!dryRun && origKind === 'ghost' && !run?.char && !diag && !['swipe', 'regenerate', 'continue', 'quiet', 'impersonate'].includes(type)) clearOriginal(); }, false);
         // 방향 지시 유지: 생성이 시작될 때 기억해 둔 // 줄을 다시 붙임 (오류 뒤 재시도·재생성·스와이프·빈 입력 전송)
