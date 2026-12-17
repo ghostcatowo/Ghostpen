@@ -1,6 +1,6 @@
-// Ghostpen v0.10.23 - SillyTavern 대필 확장 (버전을 올릴 때 이 주석과 아래 VERSION 두 곳을 같이 고칠 것)
+// Ghostpen v0.10.24 - SillyTavern 대필 확장 (버전을 올릴 때 이 주석과 아래 VERSION 두 곳을 같이 고칠 것)
 const MODULE = 'ghostpen';
-const VERSION = '0.10.23';
+const VERSION = '0.10.24';
 const RULES_TITLE = '대필 설정'; // 이름을 바꾸려면 여기만 고치면 됨
 // 레이아웃을 추가할 때 고칠 곳: 여기 / buildBar의 레이아웃 분기와 클래스 지우기 / 설정 화면의 레이아웃 버튼 목록 / style.css의 #send_form.gpen-<값> 규칙
 const LAYOUTS = ['row', 'custom', 'ded1', 'ded2']; // ded1 = 전용1(비행기 윗줄), ded2 = 전용2(비행기 아랫줄). 목록에 없는 값은 'row'로 처리
@@ -1207,7 +1207,7 @@ const reviseCharName = () => {
     try { const n = ctx().substituteParams ? ctx().substituteParams('{{char}}') : ''; return String(n || '').trim() || ctx().name2 || '캐릭터'; }
     catch { return ctx().name2 || '캐릭터'; }
 };
-const revWaveText = name => `${name}${iga(name)} 다시 대답하고 있어요 ···`; // 마지막 가운데 점 3개(U+00B7)도 글자들과 같이 통통 튀게 개별 <span>으로 들어간다
+const revWaveText = name => `${name}${iga(name)} 다시 응답 중 ···`; // 마지막 가운데 점 3개(U+00B7)도 글자들과 같이 통통 튀게 개별 <span>으로 들어간다
 const revXml = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 function revWaveHtml(name) { // 글자마다 <span style="--i:N">, 공백은 gpen-rev-sp (마지막 가운데 점까지 모두 통통)
     const chars = Array.from(revWaveText(name));
