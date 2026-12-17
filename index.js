@@ -1,6 +1,6 @@
-// Ghostpen v0.10.27 - SillyTavern 대필 확장 (버전을 올릴 때 이 주석과 아래 VERSION 두 곳을 같이 고칠 것)
+// Ghostpen v0.10.28 - SillyTavern 대필 확장 (버전을 올릴 때 이 주석과 아래 VERSION 두 곳을 같이 고칠 것)
 const MODULE = 'ghostpen';
-const VERSION = '0.10.27';
+const VERSION = '0.10.28';
 const RULES_TITLE = '대필 설정'; // 이름을 바꾸려면 여기만 고치면 됨
 // 레이아웃을 추가할 때 고칠 곳: 여기 / buildBar의 레이아웃 분기와 클래스 지우기 / 설정 화면의 레이아웃 버튼 목록 / style.css의 #send_form.gpen-<값> 규칙
 const LAYOUTS = ['row', 'custom', 'ded1', 'ded2']; // ded1 = 전용1(비행기 윗줄), ded2 = 전용2(비행기 아랫줄). 목록에 없는 값은 'row'로 처리
@@ -1156,32 +1156,18 @@ async function tryStartRevise(instr) { // 팝업의 [수정]에서 호출. 시�
     return await startRevise(instr, tgt);
 }
 
-/* 팝업: 입력칸 하나와 [취소][수정]. 문제가 있으면 닫지 않고 테두리만 잠깐 빨갛게 하고, 입력칸 아래 한 줄로 이유를 보여 준다 (기록 탭에도 남음) */
+/* 팝업: 입력칸 하나와 [취소][수정]. 문제가 있으면 닫지 않고 테두리만 잠깐 빨갛게 (이유는 기록 탭에 남음) */
 let reviseModal = false;
 function openReviseModal() {
     if (reviseModal) return;
     reviseModal = true;
     const dlg = $(`<dialog class="gpen-rev-dlg" aria-modal="true">
-        <div class="gpen-rev-title"><i class="fa-solid fa-pen-to-square"></i><span>응답 수정</span></div>
+        <div class="gpen-rev-title"><i class="fa-solid fa-pen-to-square"></i><span>메시지 수정</span></div>
         <textarea class="text_pole gpen-rev-input" rows="8" autocomplete="off" placeholder="수정 사항 입력"></textarea>
-        <div class="gpen-rev-err" aria-live="polite"></div>
         <div class="gpen-rev-btns"><button type="button" class="gpen-btn gpen-rev-cancel"><span>취소</span></button><button type="button" class="gpen-btn gpen-rev-go"><span>수정</span></button></div>
     </dialog>`);
-    const box = dlg, ta = dlg.find('.gpen-rev-input'), errEl = dlg.find('.gpen-rev-err');
-    let errTimer = null, errIsEmpty = false; // errIsEmpty: 지금 뜬 안내가 '빈 입력' 안내인지
-    const hideErr = () => {
-        if (errTimer) { clearTimeout(errTimer); errTimer = null; }
-        errEl.removeClass('on');
-        errIsEmpty = false;
-    };
-    const showErr = (msg, isEmpty) => { // 1.5초 뒤 저절로 사라진다 (다시 뜨면 시간을 처음부터)
-        if (errTimer) clearTimeout(errTimer);
-        errEl.text(msg).addClass('on');
-        errIsEmpty = !!isEmpty;
-        errTimer = setTimeout(() => { errTimer = null; errEl.removeClass('on'); errIsEmpty = false; }, 1500);
-    };
+    const box = dlg, ta = dlg.find('.gpen-rev-input');
     const close = () => {
-        hideErr(); // 팝업을 닫을 때 남은 안내 타이머도 정리
         try { if (dlg[0].open) dlg[0].close(); } catch { /* 무시 */ }
         dlg.remove();
         reviseModal = false;
@@ -1190,15 +1176,14 @@ function openReviseModal() {
     dlg.on('click', '.gpen-rev-cancel', close);
     dlg.on('cancel', e => { e.preventDefault(); close(); }); // Esc: 브라우저 기본 닫힘을 막고 여기서 정리
     dlg.on('keydown', e => { if (e.key === 'Escape') close(); });
-    ta.on('input', () => { if (errIsEmpty && String(ta.val() ?? '').trim()) hideErr(); }); // 빈 입력 안내는 글자를 넣는 즉시 지운다 (다른 안내는 1.5초 유지)
     dlg.on('click', '.gpen-rev-go', async () => {
         if (box.hasClass('gpen-rev-wait')) return;
         const instr = String(ta.val() ?? '').trim();
-        if (!instr) { flash(); showErr('수정할 내용을 입력해 주세요.', true); return; } // 빈 입력은 기록 없이 안내만
+        if (!instr) { flash(); return; } // 빈 입력은 기록 없이 테두리만
         box.addClass('gpen-rev-wait'); // 시작 여부를 확인하는 동안 버튼을 잠금
         let reason = '';
         try { reason = await tryStartRevise(instr); } catch (e) { reason = '예상하지 못한 오류'; try { logReviseFail(`${reason}: ${String(e?.message || e).slice(0, 200)}`, instr, null); } catch { /* 무시 */ } }
-        if (reason) { box.removeClass('gpen-rev-wait'); flash(); showErr(reason, false); } else close();
+        if (reason) { box.removeClass('gpen-rev-wait'); flash(); } else close();
     });
     $('body').append(dlg);
     try { dlg[0].showModal(); } catch { dlg[0].setAttribute('open', ''); } // 최상위 창(Top Layer)으로 띄운다. 구형 환경은 open 속성으로 폴백
@@ -1295,7 +1280,7 @@ function syncReviseButton() {
             if (!revHostWarned) { revHostWarned = true; putSys('warn', '응답 수정 아이콘 자리를 찾지 못함', { note: '오류 아님. 메시지 버튼 줄을 찾지 못해 응답 수정 아이콘을 붙이지 못했어요. SillyTavern 버전을 확인해 보세요.', steps: '메시지 버튼 줄 검색' }); }
             return;
         }
-        $('<div class="mes_button gpen-rev-btn interactable" title="응답 수정" tabindex="0" role="button"></div>').appendTo(host);
+        $('<div class="mes_button gpen-rev-btn interactable" title="메시지 수정" tabindex="0" role="button"></div>').appendTo(host);
         reviseIconSync();
     } catch { /* 아이콘이 안 붙어도 본 기능에는 영향 없음 */ }
 }
@@ -1350,7 +1335,7 @@ function clearOriginal() { lastOriginal = null; origKind = ''; respSeen = 0; fir
 const ICON_KEYS = ['first', 'third', 'keep', 'character', 'unified', 'restore', 'revise'];
 const ICON_DEF = { kind: 'default', emoji: '', img: '', size: 32, color: '', bcolor: '', shape: 'default' };
 const SHAPES = { default: '기본', round: '원', square: '네모', none: '없음' };
-const iconMeta = k => k === 'restore' ? { label: '복원', icon: 'fa-rotate-left' } : k === 'revise' ? { label: '응답 수정', icon: 'fa-pen-to-square' } : MODE[k];
+const iconMeta = k => k === 'restore' ? { label: '복원', icon: 'fa-rotate-left' } : k === 'revise' ? { label: '메시지 수정', icon: 'fa-pen-to-square' } : MODE[k];
 const ic = k => ({ ...ICON_DEF, ...(S().icons?.[k] || {}) });
 function setIc(k, patch) { const s = S(); if (!s.icons) s.icons = {}; s.icons[k] = { ...ic(k), ...patch }; save(); }
 const safeColor = c => /^#[0-9a-f]{6}$/i.test(c || '') ? c : '';
@@ -1502,7 +1487,7 @@ function buildBar() {
     };
     active.filter(([k]) => k !== 'unified').forEach(addMode); // 1인칭·3인칭·고정X·캐릭터
     if (st.reviseBar) { // 응답 수정: 누르면 수정 팝업, 수정 중에 누르면 취소
-        const rev = $(`<div class="gpen-icon" data-mode="revise" title="응답 수정" style="${iconStyle('revise')}">${iconInner('revise')}</div>`);
+        const rev = $(`<div class="gpen-icon" data-mode="revise" title="메시지 수정" style="${iconStyle('revise')}">${iconInner('revise')}</div>`);
         rev.on('click', () => { if (run?.revise) cancelRun('아이콘을 다시 눌러 취소'); else if (!run) openReviseModal(); });
         rev.appendTo(icons);
     }
@@ -1608,8 +1593,8 @@ function renderPanel(root) {
 
           <div class="gpen-section-title">응답 설정</div>
           <details class="gpen-fold" data-fold="rev" ${revFoldOpen ? 'open' : ''}>
-            <summary>수정 활성화</summary>
-            <div class="gpen-row">${rchip('reviseBar', 'fa-pen-to-square', '입력창', !!st.reviseBar)}${rchip('reviseMsg', 'fa-pen-to-square', '메시지', isRevMsgOn(st))}</div>
+            <summary>메시지 수정</summary>
+            <div class="gpen-row">${rchip('reviseBar', 'fa-pen-to-square', '입력창', !!st.reviseBar)}${rchip('reviseMsg', 'fa-pen-to-square', '메시지창', isRevMsgOn(st))}</div>
           </details>
 
           <details class="gpen-fold" data-fold="dir" ${dirOpen ? 'open' : ''}>
