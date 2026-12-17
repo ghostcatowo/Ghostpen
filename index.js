@@ -1,6 +1,6 @@
-// Ghostpen v0.10.28 - SillyTavern 대필 확장 (버전을 올릴 때 이 주석과 아래 VERSION 두 곳을 같이 고칠 것)
+// Ghostpen v0.10.29 - SillyTavern 대필 확장 (버전을 올릴 때 이 주석과 아래 VERSION 두 곳을 같이 고칠 것)
 const MODULE = 'ghostpen';
-const VERSION = '0.10.28';
+const VERSION = '0.10.29';
 const RULES_TITLE = '대필 설정'; // 이름을 바꾸려면 여기만 고치면 됨
 // 레이아웃을 추가할 때 고칠 곳: 여기 / buildBar의 레이아웃 분기와 클래스 지우기 / 설정 화면의 레이아웃 버튼 목록 / style.css의 #send_form.gpen-<값> 규칙
 const LAYOUTS = ['row', 'custom', 'ded1', 'ded2']; // ded1 = 전용1(비행기 윗줄), ded2 = 전용2(비행기 아랫줄). 목록에 없는 값은 'row'로 처리
@@ -1336,6 +1336,7 @@ const ICON_KEYS = ['first', 'third', 'keep', 'character', 'unified', 'restore', 
 const ICON_DEF = { kind: 'default', emoji: '', img: '', size: 32, color: '', bcolor: '', shape: 'default' };
 const SHAPES = { default: '기본', round: '원', square: '네모', none: '없음' };
 const iconMeta = k => k === 'restore' ? { label: '복원', icon: 'fa-rotate-left' } : k === 'revise' ? { label: '메시지 수정', icon: 'fa-pen-to-square' } : MODE[k];
+const pickLabel = k => k === 'revise' ? '메시지' : iconMeta(k).label; // 올인원 메뉴·툴팁에서만 '메시지' (꾸미기·설정은 '메시지 수정')
 const ic = k => ({ ...ICON_DEF, ...(S().icons?.[k] || {}) });
 function setIc(k, patch) { const s = S(); if (!s.icons) s.icons = {}; s.icons[k] = { ...ic(k), ...patch }; save(); }
 const safeColor = c => /^#[0-9a-f]{6}$/i.test(c || '') ? c : '';
@@ -1436,7 +1437,7 @@ function openPickMenu(anchor) {
     closePickMenu();
     const cur = unifiedKey(S());
     const menu = $(`<div id="gpen_pickmenu" role="menu">${UNIFIED_KEYS.map(k =>
-        `<div class="gpen-pickitem ${k === cur ? 'gpen-on' : ''}" data-pick="${k}"><i class="fa-solid ${iconMeta(k).icon}"></i><span>${iconMeta(k).label}</span></div>`).join('')}</div>`);
+        `<div class="gpen-pickitem ${k === cur ? 'gpen-on' : ''}" data-pick="${k}"><i class="fa-solid ${iconMeta(k).icon}"></i><span>${pickLabel(k)}</span></div>`).join('')}</div>`);
     $('body').append(menu);
     const r = anchor[0].getBoundingClientRect(); // 아이콘 위쪽에 띄우고, 공간이 없으면 아래쪽, 화면 밖으로는 안 나가게
     const w = menu.outerWidth(), h = menu.outerHeight();
@@ -1480,7 +1481,7 @@ function buildBar() {
     const icons = $('<div></div>');
     $(`<div class="gpen-icon gpen-restore" title="원문 복원" style="${iconStyle('restore')}">${iconInner('restore')}</div>`).on('click', restoreOriginal).appendTo(icons);
     const addMode = ([k, v]) => { // 시점 아이콘 (올인원은 항상 맨 마지막이라 따로 붙임)
-        const title = k === 'unified' ? `${v.label} (${iconMeta(unifiedKey(st)).label}) - 꾹 누르면 시점 선택` : v.label;
+        const title = k === 'unified' ? `${v.label} (${pickLabel(unifiedKey(st))}) - 꾹 누르면 시점 선택` : v.label;
         const el = $(`<div class="gpen-icon" data-mode="${k}" title="${title}" style="${iconStyle(k)}">${iconInner(k)}</div>`);
         if (k === 'unified') bindUnifiedPress(el); else el.on('click', () => onIconClick(k));
         el.appendTo(icons);
