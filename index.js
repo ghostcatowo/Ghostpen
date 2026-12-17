@@ -1,6 +1,6 @@
-// Ghostpen v0.10.26 - SillyTavern 대필 확장 (버전을 올릴 때 이 주석과 아래 VERSION 두 곳을 같이 고칠 것)
+// Ghostpen v0.10.27 - SillyTavern 대필 확장 (버전을 올릴 때 이 주석과 아래 VERSION 두 곳을 같이 고칠 것)
 const MODULE = 'ghostpen';
-const VERSION = '0.10.26';
+const VERSION = '0.10.27';
 const RULES_TITLE = '대필 설정'; // 이름을 바꾸려면 여기만 고치면 됨
 // 레이아웃을 추가할 때 고칠 곳: 여기 / buildBar의 레이아웃 분기와 클래스 지우기 / 설정 화면의 레이아웃 버튼 목록 / style.css의 #send_form.gpen-<값> 규칙
 const LAYOUTS = ['row', 'custom', 'ded1', 'ded2']; // ded1 = 전용1(비행기 윗줄), ded2 = 전용2(비행기 아랫줄). 목록에 없는 값은 'row'로 처리
@@ -403,7 +403,10 @@ function renderLogItems() {
     if (!logs.length) return '<div class="gpen-empty gpen-muted">기록이 없어요.</div>';
     const sum = l => `[${HEAD[l.level] || '오류'}] ${l.time}`;
     const cls = l => ({ warn: 'warn', info: 'info', cancel: 'cancel' }[l.level] || 'fail');
-    return logs.map((l, i) => `<details class="gpen-log ${cls(l)}"><summary>${esc(sum(l))}</summary><div class="gpen-logbody"><pre>${esc(formatLog(l))}</pre><button type="button" class="gpen-btn gpen-copy-one" data-i="${i}"><i class="fa-solid fa-copy"></i><span>복사</span></button></div></details>`).join('');
+    // 응답 수정 기록은 [복사] 옆에 [지시 복사]를 나란히 둔다 (일반 기록은 [복사] 하나로 전체 너비)
+    const btns = (l, i) => `<div class="gpen-logbtns"><button type="button" class="gpen-btn gpen-copy-one" data-i="${i}"><i class="fa-solid fa-copy"></i><span>복사</span></button>`
+        + (l.instruction ? `<button type="button" class="gpen-btn gpen-copy-instr" data-i="${i}"><i class="fa-solid fa-quote-left"></i><span>지시 복사</span></button>` : '') + '</div>';
+    return logs.map((l, i) => `<details class="gpen-log ${cls(l)}"><summary>${esc(sum(l))}</summary><div class="gpen-logbody"><pre>${esc(formatLog(l))}</pre>${btns(l, i)}</div></details>`).join('');
 }
 function refreshLogViews() {
     $('.gpen-loglist').html(renderLogItems());
@@ -1016,15 +1019,15 @@ async function runCharacter(mode) {
 const REVISE_MARK = '[응답 수정 지시]'; // 진단이 프롬프트에서 찾는 머리말
 const REVISE_HEAD = [
     REVISE_MARK,
-    '아래 <response_to_revise>는 {{char}}가 쓴 응답 하나입니다. <revision_request>의 지시에 따라 이 응답을 다시 작성하세요. 수정 대상은 이 응답뿐입니다.',
+    '아래 <response_to_revise>는 {{char}}가 쓴 응답입니다. <revision_request>의 지시에 따라 이 응답을 다시 작성하세요. 수정 대상은 이 응답뿐입니다.',
     '',
     '규칙:',
     '1. 수정 요청을 최우선으로 반영하세요.',
-    '2. 수정 요청이 변경을 요구하지 않은 부분은 수정 대상의 내용·행동·대사·감정·사건 순서를 최대한 그대로 보존하세요. 수정한 부분과 자연스럽게 이어지도록 하는 최소한의 조정만 허용합니다.',
-    '3. 수정 요청에 없는 행동·대사·사건·감정·설정을 임의로 추가하지 마세요. {{user}}의 행동·대사·생각·감정도 요청에 명시되지 않았다면 새로 쓰지 마세요.',
-    '4. 장면이나 상황 자체를 바꾸라는 요청이면 그 변경을 반영하고, 수정 대상 안에서 변경과 모순되는 부분을 함께 고치세요. 수정 대상이 끝난 뒤의 이야기를 새로 이어 쓰지는 마세요.',
+    '2. 수정 요청으로 바뀐 내용에 맞춰 이어지는 대화·반응·행동·흐름·장면이 자연스럽게 맞물리도록 함께 조정하세요.',
+    '3. 수정 요청이 건드리지 않은 설정·관계·사건의 큰 틀은 유지하되, 바뀐 내용과 어색하거나 충돌하는 부분은 자연스럽게 고쳐 쓰세요.',
+    '4. 장면·분위기·상황을 바꾸라는 요청이면 그 변화가 응답 전체에 자연스럽게 반영되게 쓰세요. 다만 현재 응답이 끝난 뒤의 다음 전개를 새로 이어 쓰지는 마세요.',
     '5. 일부를 삭제하라는 요청이면 해당 부분을 제거하고 앞뒤가 자연스럽게 이어지게 하세요.',
-    '6. 요청이 모호하면 질문하지 말고 수정 대상을 가장 적게 바꾸는 쪽으로 해석하세요.',
+    '6. 요청이 짧거나 넓게 열려 있으면, 앞뒤 맥락과 캐릭터·상황에 어울리게 가장 자연스러운 방향으로 풀어서 반영하세요.',
     '7. {{char}}의 성격·말투·세계관과 기존 대화의 맥락·설정에 어긋나지 않게 쓰세요. 수정 요청과 충돌하면 수정 요청을 따르세요.',
     '8. 요청이 바꾸라고 하지 않는 한 수정 대상의 언어·문체·시점·서식(마크다운, 행동 묘사 방식, 줄바꿈)을 유지하세요. 분량은 수정 범위와 요청에 맞게 자연스럽게 정하세요.',
     '9. 수정 요청의 문구를 응답 본문에 그대로 옮기지 마세요. 특정 문장을 넣으라는 요청은 예외입니다.',
@@ -1153,18 +1156,32 @@ async function tryStartRevise(instr) { // 팝업의 [수정]에서 호출. 시�
     return await startRevise(instr, tgt);
 }
 
-/* 팝업: 입력칸 하나와 [취소][수정]. 문제가 있으면 닫지 않고 테두리만 잠깐 빨갛게 (이유는 기록 탭에 남음) */
+/* 팝업: 입력칸 하나와 [취소][수정]. 문제가 있으면 닫지 않고 테두리만 잠깐 빨갛게 하고, 입력칸 아래 한 줄로 이유를 보여 준다 (기록 탭에도 남음) */
 let reviseModal = false;
 function openReviseModal() {
     if (reviseModal) return;
     reviseModal = true;
     const dlg = $(`<dialog class="gpen-rev-dlg" aria-modal="true">
         <div class="gpen-rev-title"><i class="fa-solid fa-pen-to-square"></i><span>응답 수정</span></div>
-        <textarea class="text_pole gpen-rev-input" rows="8" autocomplete="off" placeholder="수정 할 내용을 입력하세요."></textarea>
+        <textarea class="text_pole gpen-rev-input" rows="8" autocomplete="off" placeholder="수정 사항 입력"></textarea>
+        <div class="gpen-rev-err" aria-live="polite"></div>
         <div class="gpen-rev-btns"><button type="button" class="gpen-btn gpen-rev-cancel"><span>취소</span></button><button type="button" class="gpen-btn gpen-rev-go"><span>수정</span></button></div>
     </dialog>`);
-    const box = dlg, ta = dlg.find('.gpen-rev-input');
+    const box = dlg, ta = dlg.find('.gpen-rev-input'), errEl = dlg.find('.gpen-rev-err');
+    let errTimer = null, errIsEmpty = false; // errIsEmpty: 지금 뜬 안내가 '빈 입력' 안내인지
+    const hideErr = () => {
+        if (errTimer) { clearTimeout(errTimer); errTimer = null; }
+        errEl.removeClass('on');
+        errIsEmpty = false;
+    };
+    const showErr = (msg, isEmpty) => { // 1.5초 뒤 저절로 사라진다 (다시 뜨면 시간을 처음부터)
+        if (errTimer) clearTimeout(errTimer);
+        errEl.text(msg).addClass('on');
+        errIsEmpty = !!isEmpty;
+        errTimer = setTimeout(() => { errTimer = null; errEl.removeClass('on'); errIsEmpty = false; }, 1500);
+    };
     const close = () => {
+        hideErr(); // 팝업을 닫을 때 남은 안내 타이머도 정리
         try { if (dlg[0].open) dlg[0].close(); } catch { /* 무시 */ }
         dlg.remove();
         reviseModal = false;
@@ -1173,14 +1190,15 @@ function openReviseModal() {
     dlg.on('click', '.gpen-rev-cancel', close);
     dlg.on('cancel', e => { e.preventDefault(); close(); }); // Esc: 브라우저 기본 닫힘을 막고 여기서 정리
     dlg.on('keydown', e => { if (e.key === 'Escape') close(); });
+    ta.on('input', () => { if (errIsEmpty && String(ta.val() ?? '').trim()) hideErr(); }); // 빈 입력 안내는 글자를 넣는 즉시 지운다 (다른 안내는 1.5초 유지)
     dlg.on('click', '.gpen-rev-go', async () => {
         if (box.hasClass('gpen-rev-wait')) return;
         const instr = String(ta.val() ?? '').trim();
-        if (!instr) { flash(); return; } // 빈 입력은 기록 없이 테두리만
+        if (!instr) { flash(); showErr('수정할 내용을 입력해 주세요.', true); return; } // 빈 입력은 기록 없이 안내만
         box.addClass('gpen-rev-wait'); // 시작 여부를 확인하는 동안 버튼을 잠금
         let reason = '';
         try { reason = await tryStartRevise(instr); } catch (e) { reason = '예상하지 못한 오류'; try { logReviseFail(`${reason}: ${String(e?.message || e).slice(0, 200)}`, instr, null); } catch { /* 무시 */ } }
-        if (reason) { box.removeClass('gpen-rev-wait'); flash(); } else close();
+        if (reason) { box.removeClass('gpen-rev-wait'); flash(); showErr(reason, false); } else close();
     });
     $('body').append(dlg);
     try { dlg[0].showModal(); } catch { dlg[0].setAttribute('open', ''); } // 최상위 창(Top Layer)으로 띄운다. 구형 환경은 open 속성으로 폴백
@@ -1835,6 +1853,10 @@ function renderPanel(root) {
     root.on('click.gpen', '.gpen-copy-one', function () {
         const l = S().logs[Number($(this).data('i'))];
         if (l) copyText(formatLog(l), $(this), '복사');
+    });
+    root.on('click.gpen', '.gpen-copy-instr', function () { // 응답 수정 기록의 수정 지시 원문만 복사
+        const l = S().logs[Number($(this).data('i'))];
+        if (l?.instruction) copyText(l.instruction, $(this), '지시 복사');
     });
     root.on('click.gpen', '.gpen-copy-all', function () {
         const logs = S().logs;
