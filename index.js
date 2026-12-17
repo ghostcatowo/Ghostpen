@@ -1,6 +1,6 @@
-// Ghostpen v0.10.29 - SillyTavern 대필 확장 (버전을 올릴 때 이 주석과 아래 VERSION 두 곳을 같이 고칠 것)
+// Ghostpen v0.10.30 - SillyTavern 대필 확장 (버전을 올릴 때 이 주석과 아래 VERSION 두 곳을 같이 고칠 것)
 const MODULE = 'ghostpen';
-const VERSION = '0.10.29';
+const VERSION = '0.10.30';
 const RULES_TITLE = '대필 설정'; // 이름을 바꾸려면 여기만 고치면 됨
 // 레이아웃을 추가할 때 고칠 곳: 여기 / buildBar의 레이아웃 분기와 클래스 지우기 / 설정 화면의 레이아웃 버튼 목록 / style.css의 #send_form.gpen-<값> 규칙
 const LAYOUTS = ['row', 'custom', 'ded1', 'ded2']; // ded1 = 전용1(비행기 윗줄), ded2 = 전용2(비행기 아랫줄). 목록에 없는 값은 'row'로 처리
@@ -34,6 +34,7 @@ const DEFAULTS = {
     punct: 'off',         // 문장 부호: 대필 결과에서 따옴표가 빠진 대사(" ")·속마음(' ')에 따옴표를 붙일지 (on | off). 1·3인칭·고정X 대필에만 적용, 캐릭터는 제외
     banned: [],           // 금지어 목록: [{ id, text, on }] 위에서부터 보이는 순서. 켜진 것만 대필 프롬프트에 들어감 (대필 3개 시점 전용)
     standing: [],         // 상시 요청 목록: [{ id, text, on }]. 켜진 것만 [Request]에 합쳐짐 (대필 3개 시점 전용)
+    revStanding: [],      // 상시 수정 목록: [{ id, text, on }]. 켜진 것만 응답 수정 지시에 합쳐짐 (응답 수정 전용)
     logs: [],
     icons: {},            // 아이콘 꾸미기 (바꾼 것만 저장)
     align: 'right',
@@ -42,6 +43,7 @@ const DEFAULTS = {
 const MAX_LOGS = 11, MAX_INFO = 1, MAX_CANCEL = 1; // 정상 기록은 대필·응답 수정 각각 최신 1건, 취소 기록은 합쳐서 최신 1건만 보관하고 전체 기록은 최대 11건 (경고·실패 기록 8건이 밀려나지 않게)
 let curTab = 'set';
 let banOpen = false, stdOpen = false; // 대필 규칙 접이식 칸 펼침 상태 (ban = 금지어 / std = 상시 요청)
+let revStandOpen = false; // 상시 수정 접이식 칸 펼침 상태
 let lenOpen = false, dirOpen = false, genOpen = false, punctOpen = false, revFoldOpen = false;
 let lastOriginal = null; // 직전 원문 (메모리에만 보관)
 let origKind = ''; // 원문의 종류: 'ghost'(대필) | 'char'(캐릭터) | 'dir'(방향 지시). char·dir 원문은 전송·생성 시작으로 지우지 않고, 응답이 온 뒤 그다음 새 응답이 올 때 지움 (dir은 스와이프·재생성을 응답으로 세지 않음)
@@ -63,7 +65,7 @@ function S() {
     }
     for (const k of Object.keys(DEFAULTS)) if (st[k] === undefined) st[k] = structuredClone(DEFAULTS[k]);
     if (!LAYOUTS.includes(st.place)) st.place = 'row'; // 없어진 레이아웃 값은 기본으로
-    for (const k of ['banned', 'standing']) if (!Array.isArray(st[k])) st[k] = []; // 목록 설정이 깨져 있으면 빈 목록으로
+    for (const k of ['banned', 'standing', 'revStanding']) if (!Array.isArray(st[k])) st[k] = []; // 목록 설정이 깨져 있으면 빈 목록으로
     if (st.maxTokens === 4096) st.maxTokens = 5000; // 구 기본값(4096)을 새 기본값으로
     return st;
 }
@@ -1158,16 +1160,29 @@ async function tryStartRevise(instr) { // 팝업의 [수정]에서 호출. 시�
 
 /* 팝업: 입력칸 하나와 [취소][수정]. 문제가 있으면 닫지 않고 테두리만 잠깐 빨갛게 (이유는 기록 탭에 남음) */
 let reviseModal = false;
+let revStandBox = null; // 열린 수정 팝업의 상시 수정 스위치 줄 (닫혀 있으면 null)
+function revStandHtml() { // 상시 수정 항목을 1줄 스위치로 (글자는 들어가는 만큼 보이고 넘칠 때만 … 처리)
+    return (S().revStanding || []).map(it => `<div class="gpen-rev-srow" data-id="${esc(it.id)}"><span class="gpen-rev-stext" title="${esc(it.text)}">${esc(it.text)}</span><label class="gpen-switch"><input type="checkbox" data-rid="${esc(it.id)}" ${it.on ? 'checked' : ''} aria-label="상시 수정 켜기/끄기"><span class="gpen-slider"></span></label></div>`).join('');
+}
+function paintRevStand() { // 설정의 상시 수정 목록을 지금 상태로 그린다. 0개면 자리도 차지하지 않게 숨김
+    if (!revStandBox) return;
+    const n = (S().revStanding || []).length;
+    revStandBox.prop('hidden', !n).html(n ? revStandHtml() : '');
+}
 function openReviseModal() {
     if (reviseModal) return;
     reviseModal = true;
     const dlg = $(`<dialog class="gpen-rev-dlg" aria-modal="true">
         <div class="gpen-rev-title"><i class="fa-solid fa-pen-to-square"></i><span>메시지 수정</span></div>
+        <div class="gpen-rev-stand" hidden></div>
         <textarea class="text_pole gpen-rev-input" rows="8" autocomplete="off" placeholder="수정 사항 입력"></textarea>
         <div class="gpen-rev-btns"><button type="button" class="gpen-btn gpen-rev-cancel"><span>취소</span></button><button type="button" class="gpen-btn gpen-rev-go"><span>수정</span></button></div>
     </dialog>`);
     const box = dlg, ta = dlg.find('.gpen-rev-input');
+    revStandBox = dlg.find('.gpen-rev-stand');
+    paintRevStand(); // 상시 수정이 없으면 숨긴 채로 열림
     const close = () => {
+        revStandBox = null;
         try { if (dlg[0].open) dlg[0].close(); } catch { /* 무시 */ }
         dlg.remove();
         reviseModal = false;
@@ -1176,10 +1191,19 @@ function openReviseModal() {
     dlg.on('click', '.gpen-rev-cancel', close);
     dlg.on('cancel', e => { e.preventDefault(); close(); }); // Esc: 브라우저 기본 닫힘을 막고 여기서 정리
     dlg.on('keydown', e => { if (e.key === 'Escape') close(); });
+    dlg.on('change', '[data-rid]', function () { // 팝업에서 켜고 끄면 설정 목록의 같은 스위치도 바로 맞춤
+        const id = String($(this).attr('data-rid')), it = (S().revStanding || []).find(i => i.id === id);
+        if (!it) return;
+        it.on = !!this.checked; save();
+        $('.gpen-list[data-list="revStanding"] .gpen-item').filter(function () { return $(this).attr('data-id') === id; })
+            .toggleClass('gpen-item-off', !it.on).find('[data-itog]').toggleClass('gpen-on', it.on).attr('aria-checked', it.on ? 'true' : 'false');
+    });
     dlg.on('click', '.gpen-rev-go', async () => {
         if (box.hasClass('gpen-rev-wait')) return;
-        const instr = String(ta.val() ?? '').trim();
-        if (!instr) { flash(); return; } // 빈 입력은 기록 없이 테두리만
+        const typed = String(ta.val() ?? '').trim();
+        const activeStand = (S().revStanding || []).filter(r => r.on && String(r.text || '').trim()).map(r => String(r.text).trim()); // 켜진 상시 수정만
+        if (!typed && !activeStand.length) { flash(); return; } // 둘 다 비면 기록 없이 테두리만
+        const instr = [...activeStand, ...(typed ? [typed] : [])].join('\n'); // 켜진 상시 수정 → 입력한 내용 순서로 합침
         box.addClass('gpen-rev-wait'); // 시작 여부를 확인하는 동안 버튼을 잠금
         let reason = '';
         try { reason = await tryStartRevise(instr); } catch (e) { reason = '예상하지 못한 오류'; try { logReviseFail(`${reason}: ${String(e?.message || e).slice(0, 200)}`, instr, null); } catch { /* 무시 */ } }
@@ -1521,6 +1545,7 @@ function syncLengthUI(root) {
 const RULE_LISTS = {
     banned: { placeholder: '예: 429 죽어 또는 깡계, 돌리도' }, // 입력칸 예시 문구 (금지어는 쉼표로 여러 개를 한 번에 넣을 수 있음)
     standing: { placeholder: '예: 고스트를 사랑한다고 말해' },
+    revStanding: { placeholder: '예: 대사를 더 짧게 고쳐' },
 };
 let ruleDragging = false; // 항목을 끄는 중이면 true (끄는 동안 다른 끌기·다시 그리기를 막음)
 const newItemId = () => 'i' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -1598,6 +1623,11 @@ function renderPanel(root) {
             <div class="gpen-row">${rchip('reviseBar', 'fa-pen-to-square', '입력창', !!st.reviseBar)}${rchip('reviseMsg', 'fa-pen-to-square', '메시지창', isRevMsgOn(st))}</div>
           </details>
 
+          <details class="gpen-fold" data-fold="revstand" ${revStandOpen ? 'open' : ''}>
+            <summary>상시 수정</summary>
+            ${ruleListHtml('revStanding')}
+          </details>
+
           <details class="gpen-fold" data-fold="dir" ${dirOpen ? 'open' : ''}>
             <summary>방향 지시</summary>
             <div class="gpen-row">${segBtn('sendDir', 'on', '켜기')}${segBtn('sendDir', 'off', '끄기')}</div>
@@ -1666,13 +1696,13 @@ function renderPanel(root) {
     });
     root.on('click.gpen', '.gpen-fold > summary', function () { // 접이식 칸마다 펼침 상태를 따로 기억 (화면을 다시 그려도 유지)
         const open = !$(this).parent().prop('open'), f = $(this).parent().attr('data-fold');
-        if (f === 'dir') dirOpen = open; else if (f === 'gen') genOpen = open; else if (f === 'punct') punctOpen = open; else if (f === 'ban') banOpen = open; else if (f === 'std') stdOpen = open; else if (f === 'rev') revFoldOpen = open; else lenOpen = open;
+        if (f === 'dir') dirOpen = open; else if (f === 'gen') genOpen = open; else if (f === 'punct') punctOpen = open; else if (f === 'ban') banOpen = open; else if (f === 'std') stdOpen = open; else if (f === 'rev') revFoldOpen = open; else if (f === 'revstand') revStandOpen = open; else lenOpen = open;
     });
     root.on('change.gpen', 'select[data-k]', function () { S()[$(this).data('k')] = this.value; save(); });
     root.on('change.gpen', '[data-toggle="sheetRef"]', function () { S().sheetRef = this.checked ? 'on' : 'off'; save(); });
     root.on('change.gpen', '[data-toggle="loreRef"]', function () { S().loreRef = this.checked ? 'on' : 'off'; save(); });
 
-    const refreshRuleList = key => { if (!ruleDragging) root.find(`[data-list="${key}"]`).html(ruleItemsHtml(key)); };
+    const refreshRuleList = key => { if (!ruleDragging) { root.find(`[data-list="${key}"]`).html(ruleItemsHtml(key)); if (key === 'revStanding') paintRevStand(); } }; // 상시 수정은 수정 팝업에 열려 있는 스위치 줄도 같이 다시 그림
     const addRuleItems = key => {
         const inp = root.find(`[data-add-in="${key}"]`);
         const parts = key === 'banned' ? String(inp.val() ?? '').split(/[,，、\n]+/) : [String(inp.val() ?? '')]; // 금지어는 쉼표로 여러 개를 한 번에 추가
@@ -1693,10 +1723,11 @@ function renderPanel(root) {
     });
     const ruleOf = el => { const row = $(el).closest('.gpen-item'); const key = row.closest('[data-list]').attr('data-list'); return { row, key, item: S()[key]?.find(i => i.id === row.attr('data-id')) }; };
     root.on('click.gpen', '[data-itog]', function () {
-        const { row, item } = ruleOf(this); if (!item) return;
+        const { row, key, item } = ruleOf(this); if (!item) return;
         item.on = !item.on; save();
         row.toggleClass('gpen-item-off', !item.on);
         $(this).toggleClass('gpen-on', item.on).attr('aria-checked', item.on ? 'true' : 'false');
+        if (key === 'revStanding') paintRevStand(); // 수정 팝업의 같은 스위치도 바로 맞춤
     });
     root.on('click.gpen', '[data-idel]', function () {
         const { key, item } = ruleOf(this); if (!item) return;
@@ -1743,6 +1774,7 @@ function renderPanel(root) {
                 if (target !== d && from >= 0) { const [mv] = arr.splice(from, 1); arr.splice(target, 0, mv); save(); }
                 ruleDragging = false;
                 if (listEl.isConnected) $(listEl).removeClass('gpen-list-drag').html(ruleItemsHtml(key));
+                if (key === 'revStanding') paintRevStand(); // 순서를 바꿔도 수정 팝업의 스위치 줄 순서가 같이 바뀜
             }, 170);
         };
         $(document).on('pointermove.gpendrag', move).on('pointerup.gpendrag pointercancel.gpendrag', end);

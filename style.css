@@ -1,4 +1,4 @@
-/* Ghostpen v0.10.29 - SillyTavern 대필 확장 (버전을 올릴 때 이 주석의 버전도 index.js와 같이 고칠 것) */
+/* Ghostpen v0.10.30 - SillyTavern 대필 확장 (버전을 올릴 때 이 주석의 버전도 index.js와 같이 고칠 것) */
 /* .inline-drawer-content 의 display는 건드리지 않는다 (SillyTavern이 제어) */
 
 /* 입력창 위 아이콘 줄 (:where 라서 사용자 CSS가 항상 이김) */
@@ -571,6 +571,11 @@ dialog.gpen-rev-dlg {
 dialog.gpen-rev-dlg:not([open]) { display: none; } /* 닫힌 dialog는 그리지 않음 */
 dialog.gpen-rev-dlg::backdrop { background: rgba(0, 0, 0, 0.55); }
 .gpen-rev-title { display: flex; align-items: center; justify-content: center; gap: 6px; font-weight: 600; }
+/* 수정 팝업의 상시 수정 스위치 줄: 항목 1개당 1줄, 2개까지는 다 보이고 3개째부터 이 높이 안에서 세로 스크롤 */
+.gpen-rev-stand { display: flex; flex-direction: column; gap: 6px; max-height: 78px; overflow-y: auto; margin-bottom: 8px; }
+.gpen-rev-stand[hidden] { display: none; } /* 상시 수정이 0개면 자리도 차지하지 않음 */
+.gpen-rev-srow { display: flex; flex: 0 0 auto; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; border-radius: 10px; border: 1px solid var(--SmartThemeBorderColor); min-height: 34px; box-sizing: border-box; }
+.gpen-rev-stext { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.95em; } /* 한 줄에 들어가는 만큼 보이고 넘치면 … */
 .gpen-rev-input { width: 100%; box-sizing: border-box; min-height: 160px; margin: 0; padding: 10px 12px; resize: vertical; } /* 글자가 테두리에 붙지 않게 안쪽 여유 */
 .gpen-rev-btns { display: flex; justify-content: center; gap: 8px; }
 .gpen-rev-btns .gpen-btn { flex: 1 1 0; max-width: 160px; }
