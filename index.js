@@ -1,6 +1,6 @@
-// Ghostpen v0.10.25 - SillyTavern 대필 확장 (버전을 올릴 때 이 주석과 아래 VERSION 두 곳을 같이 고칠 것)
+// Ghostpen v0.10.26 - SillyTavern 대필 확장 (버전을 올릴 때 이 주석과 아래 VERSION 두 곳을 같이 고칠 것)
 const MODULE = 'ghostpen';
-const VERSION = '0.10.25';
+const VERSION = '0.10.26';
 const RULES_TITLE = '대필 설정'; // 이름을 바꾸려면 여기만 고치면 됨
 // 레이아웃을 추가할 때 고칠 곳: 여기 / buildBar의 레이아웃 분기와 클래스 지우기 / 설정 화면의 레이아웃 버튼 목록 / style.css의 #send_form.gpen-<값> 규칙
 const LAYOUTS = ['row', 'custom', 'ded1', 'ded2']; // ded1 = 전용1(비행기 윗줄), ded2 = 전용2(비행기 아랫줄). 목록에 없는 값은 'row'로 처리
@@ -1289,17 +1289,23 @@ function reviseUiInit() {
     revSchedule();
 }
 
-const unifiedKey = st => (PERSPECTIVE[st.unifiedPick] || st.unifiedPick === 'character') ? st.unifiedPick : 'first';
+const UNIFIED_KEYS = ['first', 'third', 'keep', 'character', 'revise']; // 올인원 꾹 누르기 메뉴에서 고를 수 있는 값 (마지막은 응답 수정)
+const unifiedKey = st => UNIFIED_KEYS.includes(st.unifiedPick) ? st.unifiedPick : 'first';
 function onIconClick(mode) {
-    if (run) { if (run.mode === mode) cancelRun('아이콘을 다시 눌러 취소'); return; } // 같은 아이콘을 다시 누르면 취소 (알림 없음)
     const pick = mode === 'unified' ? unifiedKey(S()) : mode;
+    if (pick === 'revise') { // 올인원이 '응답 수정'을 골라 둔 경우: 수정 중이면 취소, 아니면 수정 팝업
+        if (run?.revise) cancelRun('아이콘을 다시 눌러 취소'); else if (!run) openReviseModal();
+        return;
+    }
+    if (run) { if (run.mode === mode) cancelRun('아이콘을 다시 눌러 취소'); return; } // 같은 아이콘을 다시 누르면 취소 (알림 없음)
     if (pick === 'character') runCharacter(mode); else runGhostpen(mode);
 }
 function setBusy(mode, busy) {
     $('#ghostpen_bar').toggleClass('gpen-busy', busy).toggleClass('gpen-busychar', busy && !!run?.char);
+    const revUnified = mode === 'revise' && unifiedKey(S()) === 'revise'; // 올인원으로 응답 수정을 고른 경우 올인원 아이콘도 스피너
     $('#ghostpen_bar .gpen-icon[data-mode]').each(function () {
         const m = $(this).data('mode');
-        const active = busy && m === mode;
+        const active = busy && (m === mode || (revUnified && m === 'unified'));
         $(this).toggleClass('gpen-active', active);
         $(this).html(iconInner(m, active));
     });
@@ -1426,8 +1432,8 @@ function openPickMenu(anchor) {
     if (!anchor?.[0]?.isConnected) return;
     closePickMenu();
     const cur = unifiedKey(S());
-    const menu = $(`<div id="gpen_pickmenu" role="menu">${['first', 'third', 'keep', 'character'].map(k =>
-        `<div class="gpen-pickitem ${k === cur ? 'gpen-on' : ''}" data-pick="${k}"><i class="fa-solid ${MODE[k].icon}"></i><span>${MODE[k].label}</span></div>`).join('')}</div>`);
+    const menu = $(`<div id="gpen_pickmenu" role="menu">${UNIFIED_KEYS.map(k =>
+        `<div class="gpen-pickitem ${k === cur ? 'gpen-on' : ''}" data-pick="${k}"><i class="fa-solid ${iconMeta(k).icon}"></i><span>${iconMeta(k).label}</span></div>`).join('')}</div>`);
     $('body').append(menu);
     const r = anchor[0].getBoundingClientRect(); // 아이콘 위쪽에 띄우고, 공간이 없으면 아래쪽, 화면 밖으로는 안 나가게
     const w = menu.outerWidth(), h = menu.outerHeight();
@@ -1471,7 +1477,7 @@ function buildBar() {
     const icons = $('<div></div>');
     $(`<div class="gpen-icon gpen-restore" title="원문 복원" style="${iconStyle('restore')}">${iconInner('restore')}</div>`).on('click', restoreOriginal).appendTo(icons);
     const addMode = ([k, v]) => { // 시점 아이콘 (올인원은 항상 맨 마지막이라 따로 붙임)
-        const title = k === 'unified' ? `${v.label} (${MODE[unifiedKey(st)].label}) - 꾹 누르면 시점 선택` : v.label;
+        const title = k === 'unified' ? `${v.label} (${iconMeta(unifiedKey(st)).label}) - 꾹 누르면 시점 선택` : v.label;
         const el = $(`<div class="gpen-icon" data-mode="${k}" title="${title}" style="${iconStyle(k)}">${iconInner(k)}</div>`);
         if (k === 'unified') bindUnifiedPress(el); else el.on('click', () => onIconClick(k));
         el.appendTo(icons);
@@ -1584,12 +1590,12 @@ function renderPanel(root) {
 
           <div class="gpen-section-title">응답 설정</div>
           <details class="gpen-fold" data-fold="rev" ${revFoldOpen ? 'open' : ''}>
-            <summary>활성화 (테스트)</summary>
-            <div class="gpen-row">${rchip('reviseBar', 'fa-keyboard', '입력창', !!st.reviseBar)}${rchip('reviseMsg', 'fa-comment-dots', '메시지', isRevMsgOn(st))}</div>
+            <summary>수정 활성화</summary>
+            <div class="gpen-row">${rchip('reviseBar', 'fa-pen-to-square', '입력창', !!st.reviseBar)}${rchip('reviseMsg', 'fa-pen-to-square', '메시지', isRevMsgOn(st))}</div>
           </details>
 
           <details class="gpen-fold" data-fold="dir" ${dirOpen ? 'open' : ''}>
-            <summary>응답 방향 지시</summary>
+            <summary>방향 지시</summary>
             <div class="gpen-row">${segBtn('sendDir', 'on', '켜기')}${segBtn('sendDir', 'off', '끄기')}</div>
           </details>
 
