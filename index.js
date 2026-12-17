@@ -1,6 +1,6 @@
-// Ghostpen v0.10.22 - SillyTavern 대필 확장 (버전을 올릴 때 이 주석과 아래 VERSION 두 곳을 같이 고칠 것)
+// Ghostpen v0.10.23 - SillyTavern 대필 확장 (버전을 올릴 때 이 주석과 아래 VERSION 두 곳을 같이 고칠 것)
 const MODULE = 'ghostpen';
-const VERSION = '0.10.22';
+const VERSION = '0.10.23';
 const RULES_TITLE = '대필 설정'; // 이름을 바꾸려면 여기만 고치면 됨
 // 레이아웃을 추가할 때 고칠 곳: 여기 / buildBar의 레이아웃 분기와 클래스 지우기 / 설정 화면의 레이아웃 버튼 목록 / style.css의 #send_form.gpen-<값> 규칙
 const LAYOUTS = ['row', 'custom', 'ded1', 'ded2']; // ded1 = 전용1(비행기 윗줄), ded2 = 전용2(비행기 아랫줄). 목록에 없는 값은 'row'로 처리
@@ -1156,17 +1156,22 @@ let reviseModal = false;
 function openReviseModal() {
     if (reviseModal) return;
     reviseModal = true;
-    const ov = $(`<div class="gpen-rev-ov"><div class="gpen-rev-box" role="dialog" aria-modal="true">
+    const dlg = $(`<dialog class="gpen-rev-dlg" aria-modal="true">
         <div class="gpen-rev-title"><i class="fa-solid fa-pen-to-square"></i><span>응답 수정</span></div>
         <textarea class="text_pole gpen-rev-input" rows="8" autocomplete="off"></textarea>
         <div class="gpen-rev-btns"><button type="button" class="gpen-btn gpen-rev-cancel"><span>취소</span></button><button type="button" class="gpen-btn gpen-rev-go"><span>수정</span></button></div>
-    </div></div>`);
-    const box = ov.find('.gpen-rev-box'), ta = ov.find('.gpen-rev-input');
-    const close = () => { ov.remove(); reviseModal = false; };
+    </dialog>`);
+    const box = dlg, ta = dlg.find('.gpen-rev-input');
+    const close = () => {
+        try { if (dlg[0].open) dlg[0].close(); } catch { /* 무시 */ }
+        dlg.remove();
+        reviseModal = false;
+    };
     const flash = () => { box.removeClass('gpen-rev-flash'); void box[0].offsetWidth; box.addClass('gpen-rev-flash'); setTimeout(() => box.removeClass('gpen-rev-flash'), 900); };
-    ov.on('click', '.gpen-rev-cancel', close);
-    ov.on('keydown', e => { if (e.key === 'Escape') close(); });
-    ov.on('click', '.gpen-rev-go', async () => {
+    dlg.on('click', '.gpen-rev-cancel', close);
+    dlg.on('cancel', e => { e.preventDefault(); close(); }); // Esc: 브라우저 기본 닫힘을 막고 여기서 정리
+    dlg.on('keydown', e => { if (e.key === 'Escape') close(); });
+    dlg.on('click', '.gpen-rev-go', async () => {
         if (box.hasClass('gpen-rev-wait')) return;
         const instr = String(ta.val() ?? '').trim();
         if (!instr) { flash(); return; } // 빈 입력은 기록 없이 테두리만
@@ -1175,7 +1180,8 @@ function openReviseModal() {
         try { reason = await tryStartRevise(instr); } catch (e) { reason = '예상하지 못한 오류'; try { logReviseFail(`${reason}: ${String(e?.message || e).slice(0, 200)}`, instr, null); } catch { /* 무시 */ } }
         if (reason) { box.removeClass('gpen-rev-wait'); flash(); } else close();
     });
-    $('body').append(ov);
+    $('body').append(dlg);
+    try { dlg[0].showModal(); } catch { dlg[0].setAttribute('open', ''); } // 최상위 창(Top Layer)으로 띄운다. 구형 환경은 open 속성으로 폴백
     ta[0].focus();
 }
 

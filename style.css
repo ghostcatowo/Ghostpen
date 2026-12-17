@@ -1,4 +1,4 @@
-/* Ghostpen v0.10.22 - SillyTavern 대필 확장 (버전을 올릴 때 이 주석의 버전도 index.js와 같이 고칠 것) */
+/* Ghostpen v0.10.23 - SillyTavern 대필 확장 (버전을 올릴 때 이 주석의 버전도 index.js와 같이 고칠 것) */
 /* .inline-drawer-content 의 display는 건드리지 않는다 (SillyTavern이 제어) */
 
 /* 입력창 위 아이콘 줄 (:where 라서 사용자 CSS가 항상 이김) */
@@ -542,39 +542,33 @@ label.gpen-switch > input:focus-visible + .gpen-slider { border-color: var(--Sma
 /* 응답 수정: 마지막 AI 메시지의 수정 아이콘 + 수정 팝업 (입력칸 하나와 [취소][수정]) */
 .gpen-rev-btn { order: 999; } /* 버튼 줄 맨 오른쪽 끝에 항상 배치 */
 .gpen-rev-btn.gpen-rev-busy { color: var(--SmartThemeQuoteColor); opacity: 1; }
-.gpen-rev-ov {
+/* <dialog>를 showModal()로 띄워 최상위 창(Top Layer)에 올린다. z-index·부모 transform과 상관없이 늘 맨 위·가운데 */
+dialog.gpen-rev-dlg {
     position: fixed;
     inset: 0;
-    z-index: 2147483000; /* 실리태번 상단 바(#top-settings-holder)보다 위에 뜨게 */
-    display: flex;
-    align-items: center; /* 화면 가운데 정렬 */
-    justify-content: center;
-    padding: 12px;
-    overflow-y: auto; /* 작은 화면·키보드가 올라와도 팝업이 잘리지 않게 */
-    box-sizing: border-box;
-    background: rgba(0, 0, 0, 0.55);
-}
-.gpen-rev-box {
+    margin: auto; /* 화면 정가운데 */
     display: flex;
     flex-direction: column;
     gap: 12px;
-    width: min(480px, 100%);
-    max-height: calc(100dvh - 24px);
+    width: min(480px, calc(100vw - 24px));
+    max-width: none;
+    max-height: calc(100dvh - 24px); /* 작은 화면·키보드가 올라와도 팝업이 잘리지 않게 */
     overflow-y: auto;
     box-sizing: border-box;
     padding: 16px;
     border: 1px solid var(--SmartThemeBorderColor);
     border-radius: 18px;
     background: linear-gradient(var(--SmartThemeBlurTintColor), var(--SmartThemeBlurTintColor)), var(--SmartThemeChatTintColor, Canvas); /* 뒤 채팅 글자가 비치지 않는 완전 불투명 배경 */
-    isolation: isolate;
     color: var(--SmartThemeBodyColor);
 }
+dialog.gpen-rev-dlg:not([open]) { display: none; } /* 닫힌 dialog는 그리지 않음 */
+dialog.gpen-rev-dlg::backdrop { background: rgba(0, 0, 0, 0.55); }
 .gpen-rev-title { display: flex; align-items: center; justify-content: center; gap: 6px; font-weight: 600; }
 .gpen-rev-input { width: 100%; box-sizing: border-box; min-height: 160px; margin: 0; resize: vertical; }
 .gpen-rev-btns { display: flex; justify-content: center; gap: 8px; }
 .gpen-rev-btns .gpen-btn { flex: 1 1 0; max-width: 160px; }
-.gpen-rev-box.gpen-rev-wait .gpen-rev-btns { opacity: 0.5; pointer-events: none; } /* 시작 여부를 확인하는 동안 잠금 */
-.gpen-rev-box.gpen-rev-flash { animation: gpen-rev-red 0.85s ease; } /* 실패하면 테두리가 잠깐 빨갛게 */
+dialog.gpen-rev-dlg.gpen-rev-wait .gpen-rev-btns { opacity: 0.5; pointer-events: none; } /* 시작 여부를 확인하는 동안 잠금 */
+dialog.gpen-rev-dlg.gpen-rev-flash { animation: gpen-rev-red 0.85s ease; } /* 실패하면 테두리가 잠깐 빨갛게 */
 @keyframes gpen-rev-red {
     0%, 100% { border-color: var(--SmartThemeBorderColor); box-shadow: none; }
     15%, 60% { border-color: #e5484d; box-shadow: 0 0 0 2px rgba(229, 72, 77, 0.45); }
