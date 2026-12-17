@@ -1543,7 +1543,7 @@ function syncLengthUI(root) {
 
 /* 대필 설정: 금지어·상시 요청 목록 (항목 = { id, text, on }) */
 const RULE_LISTS = {
-    banned: { placeholder: '예: 턱 수염, 털' }, // 입력칸 예시 문구 (금지어는 쉼표로 여러 개를 한 번에 넣을 수 있음)
+    banned: { placeholder: '예: 챗생, 이즈, 현생' }, // 입력칸 예시 문구 (금지어는 쉼표로 여러 개를 한 번에 넣을 수 있음)
     standing: { placeholder: '예: 고스트를 사랑한다고 말해' },
     revStanding: { placeholder: '예: 고스트가 사랑한다고 말했다.' },
 };
