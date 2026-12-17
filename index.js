@@ -1,6 +1,6 @@
-// Ghostpen v0.10.20 - SillyTavern 대필 확장 (버전을 올릴 때 이 주석과 아래 VERSION 두 곳을 같이 고칠 것)
+// Ghostpen v0.10.21 - SillyTavern 대필 확장 (버전을 올릴 때 이 주석과 아래 VERSION 두 곳을 같이 고칠 것)
 const MODULE = 'ghostpen';
-const VERSION = '0.10.20';
+const VERSION = '0.10.21';
 const RULES_TITLE = '대필 설정'; // 이름을 바꾸려면 여기만 고치면 됨
 // 레이아웃을 추가할 때 고칠 곳: 여기 / buildBar의 레이아웃 분기와 클래스 지우기 / 설정 화면의 레이아웃 버튼 목록 / style.css의 #send_form.gpen-<값> 규칙
 const LAYOUTS = ['row', 'custom', 'ded1', 'ded2']; // ded1 = 전용1(비행기 윗줄), ded2 = 전용2(비행기 아랫줄). 목록에 없는 값은 'row'로 처리
@@ -26,6 +26,7 @@ const DEFAULTS = {
     recent: 4,
     profileId: '',        // '' = 선택 안 함
     timeoutSec: 120,
+    reviseMsg: 'off',     // 응답 수정: 마지막 AI 메시지에 수정 아이콘을 붙일지 (on | off)
     sendDir: 'on',        // 응답 방향 지시: 전송한 메시지의 // 줄을 캐릭터 반응 지시로 쓸지 (on | off)
     sheetRef: 'on',       // 캐릭터·페르소나 시트: 대필 시 캐릭터 설명과 페르소나를 포함할지 (on | off)
     loreRef: 'on',        // 로어북 참고: 대필 시 로어북(월드 인포)을 포함할지 (on | off)
@@ -37,10 +38,10 @@ const DEFAULTS = {
     align: 'right',
     place: 'row',         // 아이콘 줄 레이아웃 (LAYOUTS 참고)
 };
-const MAX_LOGS = 10, MAX_INFO = 1, MAX_CANCEL = 1; // 정상 기록은 최신 1건, 취소 기록은 최신 1건만 보관하고 전체 기록은 최대 10건 (경고·실패 기록이 밀려나지 않게)
+const MAX_LOGS = 11, MAX_INFO = 1, MAX_CANCEL = 1; // 정상 기록은 대필·응답 수정 각각 최신 1건, 취소 기록은 합쳐서 최신 1건만 보관하고 전체 기록은 최대 11건 (경고·실패 기록 8건이 밀려나지 않게)
 let curTab = 'set';
 let banOpen = false, stdOpen = false; // 대필 규칙 접이식 칸 펼침 상태 (ban = 금지어 / std = 상시 요청)
-let lenOpen = false, dirOpen = false, genOpen = false, punctOpen = false;
+let lenOpen = false, dirOpen = false, genOpen = false, punctOpen = false, revFoldOpen = false;
 let lastOriginal = null; // 직전 원문 (메모리에만 보관)
 let origKind = ''; // 원문의 종류: 'ghost'(대필) | 'char'(캐릭터) | 'dir'(방향 지시). char·dir 원문은 전송·생성 시작으로 지우지 않고, 응답이 온 뒤 그다음 새 응답이 올 때 지움 (dir은 스와이프·재생성을 응답으로 세지 않음)
 let respSeen = 0; // (예비) 응답 위치 번호를 못 받는 환경에서만 쓰는 응답 수
@@ -354,8 +355,8 @@ function addLog(entry) {
     for (const [k, v] of Object.entries(entry)) clean[k] = typeof v === 'string' ? maskSecrets(v) : v;
     const d = new Date(), p2 = n => String(n).padStart(2, '0');
     st.logs.unshift({ time: `${String(d.getFullYear()).slice(-2)}/${p2(d.getMonth() + 1)}/${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}`, ...clean });
-    let nInfo = 0, nCancel = 0; // 정상·취소를 따로 세어 정상 1건, 취소 1건만 남김
-    st.logs = st.logs.filter(l => l.level === 'info' ? ++nInfo <= MAX_INFO : l.level === 'cancel' ? ++nCancel <= MAX_CANCEL : true).slice(0, MAX_LOGS);
+    let nInfo = 0, nRev = 0, nCancel = 0; // 정상(대필 / 응답 수정)·취소를 따로 세어 정상은 종류별 1건, 취소는 1건만 남김
+    st.logs = st.logs.filter(l => l.level === 'info' ? (l.kind === 'revise' ? ++nRev : ++nInfo) <= MAX_INFO : l.level === 'cancel' ? ++nCancel <= MAX_CANCEL : true).slice(0, MAX_LOGS);
     save();
     refreshLogViews();
 }
@@ -380,6 +381,7 @@ function formatLog(l) {
     if (l.shape) out.push(row('응답 구조', l.shape));
     out.push('', '■ 요청', row('시점 / 강도', l.modeText), row('원문', l.inputText), row('요청 대상', l.source), row('API / 모델', l.apiModel),
         row('요청 정보', l.request), row('최대 출력 토큰 / 시간 제한', l.limits));
+    if (l.instruction !== undefined) out.push(row('수정 지시', l.instruction)); // 응답 수정 기록에만 채워짐
     out.push('', `■ 진행: ${l.steps || NA}`, `■ 환경: ${l.env || NA}`);
     return out.join('\n');
 }
@@ -749,8 +751,9 @@ function cancelRun(why = '') { // 진행 중인 대필·캐릭터를 즉시 취�
     const m = run.mode;
     run.cancelReason = why || '확인 불가'; run.cancelled = true;
     if (run.char) { // 채팅 모델 생성은 ST의 중지를 부르고, 입력칸이 비어 있으면 초안을 되돌림
+        const wasRev = !!run.revise; // 응답 수정은 입력창을 건드리지 않으므로 원문 복원도 하지 않음
         run = null; setBusy(m, false);
-        diagFinish('취소', why); stopChatGeneration(); clearDirection(); restoreIfEmpty();
+        diagFinish('취소', why); stopChatGeneration(); clearDirection(); if (!wasRev) restoreIfEmpty();
         return;
     }
     run.controller.abort(); run = null; setBusy(m, false);
@@ -886,10 +889,10 @@ function diagUnhook() {
     try { const es = ctx().eventSource; for (const [e, fn] of diagEvents()) (es.removeListener || es.off).call(es, e, fn); } catch { /* 무시 */ }
 }
 function diagDrop() { if (!diag) return; clearTimeout(diag.watch); diagUnhook(); diag = null; }
-function diagBegin(mode, draft) {
+function diagBegin(mode, draft, extra = null) {
     diagDrop();
     const c = ctx(), chat = c.chat || [], last = chat[chat.length - 1];
-    const d = diag = { mode, t0: Date.now(), before: chat.length, last: last ? describeMsg(last) : '없음', draftChars: draft.length };
+    const d = diag = { mode, t0: Date.now(), before: chat.length, last: last ? describeMsg(last) : '없음', draftChars: draft.length, ...(extra || {}) };
     try { for (const [e, fn] of diagEvents()) c.eventSource.on(e, fn); } catch { /* 진단이 실패해도 본 기능에는 영향 없음 */ }
     d.watch = setTimeout(() => { // 20초 동안 생성 시작 신호가 없으면 표시만 해 두고, 기록은 끝날 때 한 건으로 합친다
         if (diag !== d || d.started || d.prompt) return;
@@ -935,19 +938,30 @@ function diagFinish(how, why = '') { // how: 정상 / 중지 / 취소 / 채팅 �
             else if (!d.found) warns.push('생성 프롬프트에서 방향 지시를 찾지 못했어요');
             else if (d.pos > 2) warns.push(`방향 지시가 프롬프트 맨 끝에서 ${d.pos}번째라 약할 수 있어요`);
         }
+        let rvChars = '';
+        if (d.rev && how === '정상') { // 응답 수정: 새 메시지가 아니라 마지막 메시지에 스와이프가 하나 늘어야 정상
+            const m = chat[d.rev.idx], n = Array.isArray(m?.swipes) ? m.swipes.length : 1;
+            if (!m || m.is_user || m.is_system) warns.push('수정한 메시지가 더 이상 마지막 AI 응답이 아니에요');
+            else if (n <= d.rev.swipesBefore) warns.push('새 스와이프가 생기지 않았어요 (수정 결과가 채팅에 들어갔는지 확인해 보세요)');
+            else {
+                const txt = String(m.swipes[n - 1] ?? '');
+                rvChars = `새 스와이프 ${txt.length}자 (스와이프 ${n}개)`;
+                if (!txt.trim()) warns.push('새 스와이프가 비어 있어요');
+            }
+        }
         const sec = ((Date.now() - d.t0) / 1000).toFixed(1);
         const ai = added.filter(m => !m.is_user && !m.is_system);
         const rec = {
-            ...charBase(d.mode, d.draftChars), ...diagFields(d),
-            chars: ai.length ? `AI 응답 ${ai.map(m => String(m.mes || '').length).join(' + ')}자` : '',
+            ...(d.rev ? reviseBase(d.rev) : charBase(d.mode, d.draftChars)), ...diagFields(d),
+            chars: d.rev ? rvChars : (ai.length ? `AI 응답 ${ai.map(m => String(m.mes || '').length).join(' + ')}자` : ''),
             timeText: `${sec}초`,
             fact: warns.join(' / '),
             chat: `시작 전 ${d.before}개 (마지막: ${d.last})${d.atStart === '변화 없음' ? '' : ` / 생성 시작 시 새 메시지: ${d.atStart ?? '시작 신호 없음'}`} / 종료 후 새 메시지: ${added.map(describeMsg).join(', ') || '없음'}`,
-            steps: `방향 지시 주입 → 응답 생성 ${d.started ? '시작' : '시작 신호 없음'} → ${how} (${sec}초)`,
+            steps: `${d.rev ? '수정 지시 주입 → 스와이프 생성' : '방향 지시 주입 → 응답 생성'} ${d.started ? '시작' : '시작 신호 없음'} → ${how} (${sec}초)`,
         };
         if (how === '취소') putSys('cancel', '취소됨', { ...rec, note: '오류 아님. 응답 생성을 취소했어요.', cancelBy: why || '확인 불가' });
         else if (how === '중지') putSys('cancel', '생성 중지됨', { ...rec, note: '오류 아님. 응답 생성이 중지됐어요.', cancelBy: '생성이 중지됨 (중지 버튼, 또는 생성 중 오류일 수 있어요)' });
-        else if (warns.length) putSys('warn', '캐릭터 응답 확인 필요', { ...rec, note: '오류 아님. 아래 확인된 사실을 확인해 보세요.' });
+        else if (warns.length) putSys('warn', d.rev ? '응답 수정 확인 필요' : '캐릭터 응답 확인 필요', { ...rec, note: '오류 아님. 아래 확인된 사실을 확인해 보세요.' });
         else putSys('info', '정상 완료', rec);
     }, 600);
 }
@@ -994,6 +1008,205 @@ async function runCharacter(mode) {
     }
 }
 
+/* 응답 수정: 마지막 AI 응답을 지시대로 고쳐 쓴 새 스와이프를 SillyTavern이 직접 만들게 한다 (메인 연결·기본 컨텍스트).
+   입력창·원문 복원(lastOriginal)·기억한 // 줄(keptReq)은 건드리지 않고, 진행 상태(run)·주입(setDirection)·종료 정리(endCharacter)·진단 기록만 캐릭터 모드와 같이 쓴다. */
+const REVISE_MARK = '[응답 수정 지시]'; // 진단이 프롬프트에서 찾는 머리말
+const REVISE_HEAD = [
+    REVISE_MARK,
+    '아래 <response_to_revise>는 {{char}}가 쓴 응답 하나입니다. <revision_request>의 지시에 따라 이 응답을 다시 작성하세요. 수정 대상은 이 응답뿐입니다.',
+    '',
+    '규칙:',
+    '1. 수정 요청을 최우선으로 반영하세요.',
+    '2. 수정 요청이 변경을 요구하지 않은 부분은 수정 대상의 내용·행동·대사·감정·사건 순서를 최대한 그대로 보존하세요. 수정한 부분과 자연스럽게 이어지도록 하는 최소한의 조정만 허용합니다.',
+    '3. 수정 요청에 없는 행동·대사·사건·감정·설정을 임의로 추가하지 마세요. {{user}}의 행동·대사·생각·감정도 요청에 명시되지 않았다면 새로 쓰지 마세요.',
+    '4. 장면이나 상황 자체를 바꾸라는 요청이면 그 변경을 반영하고, 수정 대상 안에서 변경과 모순되는 부분을 함께 고치세요. 수정 대상이 끝난 뒤의 이야기를 새로 이어 쓰지는 마세요.',
+    '5. 일부를 삭제하라는 요청이면 해당 부분을 제거하고 앞뒤가 자연스럽게 이어지게 하세요.',
+    '6. 요청이 모호하면 질문하지 말고 수정 대상을 가장 적게 바꾸는 쪽으로 해석하세요.',
+    '7. {{char}}의 성격·말투·세계관과 기존 대화의 맥락·설정에 어긋나지 않게 쓰세요. 수정 요청과 충돌하면 수정 요청을 따르세요.',
+    '8. 요청이 바꾸라고 하지 않는 한 수정 대상의 언어·문체·시점·서식(마크다운, 행동 묘사 방식, 줄바꿈)을 유지하세요. 분량은 수정 범위와 요청에 맞게 자연스럽게 정하세요.',
+    '9. 수정 요청의 문구를 응답 본문에 그대로 옮기지 마세요. 특정 문장을 넣으라는 요청은 예외입니다.',
+    '10. 수정된 응답 본문만 출력하세요. 설명·요약·사과·머리말·맺음말·수정 내역을 덧붙이지 마세요. 본문 전체를 새 따옴표나 코드 블록으로 감싸지 말고, 원래 응답의 대사 따옴표와 서식은 그대로 쓰세요.',
+].join('\n');
+// 매크로({{char}} 등)는 안내문과 사용자가 쓴 지시에만 풀고, 수정 대상 본문은 풀지 않고 그대로 넣는다 (본문 안의 {{...}}가 바뀌지 않게)
+const reviseText = (sub, original, request) => `${sub(REVISE_HEAD)}\n\n<response_to_revise>\n${original}\n</response_to_revise>\n\n<revision_request>\n${sub(request)}\n</revision_request>`;
+const gpSleep = ms => new Promise(r => setTimeout(r, ms));
+const swipeIdOf = m => Number.isInteger(m?.swipe_id) ? m.swipe_id : 0;
+const swipeCountOf = m => Array.isArray(m?.swipes) ? m.swipes.length : 1;
+
+const reviseBase = rv => ({ // 응답 수정 기록의 공통 칸 (SillyTavern이 응답을 만들어서 확장이 볼 수 없는 칸이 많음)
+    kind: 'revise',
+    modeText: '응답 수정 / 해당 없음 (고펜 강도를 쓰지 않아요)',
+    inputText: `수정 대상 ${rv.targetChars}자 (마지막 AI 메시지 ${rv.idx}번, 스와이프 ${rv.swipeId + 1}/${rv.swipesBefore}번째를 보던 중)`,
+    instruction: rv.instruction,
+    source: '지금 사용 중인 연결 (SillyTavern이 스와이프로 생성)',
+    request: '해당 없음 (SillyTavern이 프롬프트를 구성)',
+    limits: '해당 없음 (SillyTavern 설정을 따름)',
+    finish: `${NOAPI} (SillyTavern이 생성해서 확장이 볼 수 없어요)`,
+    tokens: '해당 없음 (SillyTavern이 생성해서 확장이 볼 수 없어요)',
+    quote: '해당 없음 (응답 수정은 대사 검사를 안 해요)',
+});
+
+function reviseBlockedBy() { // 지금 수정을 시작할 수 없는 이유 (없으면 빈 문자열)
+    if (run) return '다른 생성이 진행 중이에요';
+    if (document.getElementById('mes_stop')?.offsetParent) return 'SillyTavern이 응답을 생성 중이에요';
+    if (pendingDir) return '방향 지시가 아직 적용 대기 중이에요';
+    return '';
+}
+function reviseTarget() { // 수정 대상: 마지막 메시지가 AI 응답일 때, 지금 보고 있는 스와이프의 본문
+    const ch = ctx().chat || [], idx = ch.length - 1, m = ch[idx];
+    if (!m || m.is_user || m.is_system) return { error: '마지막 메시지가 AI 응답이 아니에요' };
+    const sid = swipeIdOf(m);
+    let text = typeof m.mes === 'string' ? m.mes : ''; // mes는 지금 보이는 스와이프의 본문
+    if (!text.trim() && Array.isArray(m.swipes) && typeof m.swipes[sid] === 'string') text = m.swipes[sid];
+    if (!text.trim()) return { error: '수정할 본문이 비어 있어요' };
+    return { idx, swipeId: sid, swipeCount: swipeCountOf(m), text };
+}
+const lastSwipeBtn = () => $('#chat > .mes').last().find('.swipe_right').first()[0] || null;
+
+async function triggerSwipe(id) { // 마지막 스와이프로 옮긴 뒤, 오른쪽 스와이프 버튼을 눌러 ST가 새 스와이프를 생성하게 함 (swipes·swipe_id는 건드리지 않음)
+    const last = () => { const ch = ctx().chat || []; return ch[ch.length - 1]; };
+    let moves = 0;
+    for (let i = 0; i < 100; i++) {
+        const m = last(), sid = swipeIdOf(m);
+        if (sid >= swipeCountOf(m) - 1) break;
+        const b = lastSwipeBtn();
+        if (!b) throw new Error('오른쪽 스와이프 버튼을 찾지 못했어요.');
+        b.click(); moves++;
+        const t0 = Date.now();
+        while (Date.now() - t0 < 2500 && swipeIdOf(last()) === sid) await gpSleep(50);
+        if (run?.id !== id) return;
+        if (swipeIdOf(last()) === sid) throw new Error('마지막 스와이프로 이동하지 못했어요.');
+    }
+    const b = lastSwipeBtn();
+    if (!b) throw new Error('오른쪽 스와이프 버튼을 찾지 못했어요.');
+    if (diag) diag.trigger = `마지막 메시지의 오른쪽 스와이프 버튼 클릭 (마지막 스와이프로 ${moves}칸 이동 후)`;
+    b.click();
+}
+
+function logReviseFail(reason, instr, tgt) { // 시작 전에 막힌 경우 (채팅은 바뀌지 않음)
+    putSys('fail', reason, {
+        kind: 'revise', modeText: '응답 수정 / 해당 없음 (고펜 강도를 쓰지 않아요)',
+        inputText: tgt?.text ? `수정 대상 ${tgt.text.length}자` : '확인 불가', instruction: instr.slice(0, 1000),
+        note: '응답 수정을 시작하지 못했어요. 채팅은 바뀌지 않았어요.',
+        finish: '해당 없음 (응답 생성 시작 전에 막힘)', tokens: '해당 없음 (응답 생성 시작 전에 막힘)',
+        fact: `시작 전 확인에서 막혔어요: ${reason}`, steps: '시작 전 확인 단계에서 중단',
+    });
+}
+
+// 수정 시작. 성공하면 '' (생성이 시작된 것까지 확인), 실패하면 사유 문자열 (팝업 테두리를 빨갛게 하고 기록에 남김)
+async function startRevise(instr, tgt) {
+    const id = ++runCounter;
+    const rv = { idx: tgt.idx, swipeId: tgt.swipeId, swipesBefore: tgt.swipeCount, targetChars: tgt.text.length, instruction: instr.slice(0, 1000) };
+    run = { id, mode: 'revise', char: true, revise: true, cancelled: false }; // char: true → 방향 지시(//) 재주입이 건너뛰고, 종료 때 endCharacter가 정리함
+    setBusy('revise', true);
+    diagBegin('revise', instr, { mark: REVISE_MARK, rev: rv });
+    let stage = '수정 지시 주입';
+    try {
+        const c = ctx();
+        const sub = t => c.substituteParams ? c.substituteParams(t) : t;
+        const text = reviseText(sub, tgt.text, instr);
+        if (diag) diag.dirChars = text.length;
+        await setDirection(text);
+        if (run?.id !== id) { clearDirection(); return ''; } // 그 사이 취소됨
+        stage = '스와이프 생성 시작';
+        await triggerSwipe(id);
+        if (run?.id !== id) return '';
+        stage = '생성 시작 확인';
+        const t0 = Date.now();
+        while (Date.now() - t0 < 8000) {
+            if (run?.id !== id) return ''; // 이미 끝났거나 취소됨
+            if (diag?.started || document.getElementById('mes_stop')?.offsetParent) return '';
+            await gpSleep(60);
+        }
+        throw new Error('8초 안에 응답 생성이 시작되지 않았어요.');
+    } catch (e) {
+        if (!run || run.id !== id) return ''; // 취소·중지는 실패 아님
+        run = null; setBusy('revise', false);
+        clearDirection();
+        try { stopChatGeneration(); } catch { /* 무시 */ }
+        const d = diag, f = diagFields(); diagDrop();
+        const msg = String(e?.message || e).slice(0, 600);
+        const info = classifyError(msg);
+        const title = info.title || (stage === '생성 시작 확인' ? '생성이 시작되지 않음' : '응답 수정 시작 실패');
+        putSys('fail', title, {
+            ...reviseBase(rv), ...f,
+            finish: '해당 없음 (응답 생성 시작 전에 실패)', tokens: '해당 없음 (응답 생성 시작 전에 실패)',
+            timeText: d ? `${((Date.now() - d.t0) / 1000).toFixed(1)}초` : '',
+            note: `응답 수정을 시작하지 못했어요. 새 스와이프는 만들어지지 않았어요.${info.hint ? ` ${info.hint}` : ''}`,
+            error: `${e?.name || 'Error'}: ${msg}`, fact: `"${stage}" 단계에서 오류가 발생했어요`,
+            steps: `${stage} 단계에서 중단`,
+        });
+        return title;
+    }
+}
+async function tryStartRevise(instr) { // 팝업의 [수정]에서 호출. 시작할 수 없으면 사유를 돌려줌
+    const why = reviseBlockedBy();
+    const tgt = why ? null : reviseTarget();
+    const fail = why || tgt?.error || (lastSwipeBtn() ? '' : '스와이프 버튼을 찾지 못했어요');
+    if (fail) { logReviseFail(fail, instr, tgt); return fail; }
+    return await startRevise(instr, tgt);
+}
+
+/* 팝업: 입력칸 하나와 [취소][수정]. 문제가 있으면 닫지 않고 테두리만 잠깐 빨갛게 (이유는 기록 탭에 남음) */
+let reviseModal = false;
+function openReviseModal() {
+    if (reviseModal) return;
+    reviseModal = true;
+    const ov = $(`<div class="gpen-rev-ov"><div class="gpen-rev-box" role="dialog" aria-modal="true">
+        <div class="gpen-rev-title"><i class="fa-solid fa-pen-to-square"></i><span>응답 수정</span></div>
+        <textarea class="text_pole gpen-rev-input" rows="8" placeholder="어떻게 고칠지 적어 주세요" autocomplete="off"></textarea>
+        <div class="gpen-rev-btns"><button type="button" class="gpen-btn gpen-rev-cancel"><span>취소</span></button><button type="button" class="gpen-btn gpen-rev-go"><span>수정</span></button></div>
+    </div></div>`);
+    const box = ov.find('.gpen-rev-box'), ta = ov.find('.gpen-rev-input');
+    const close = () => { ov.remove(); reviseModal = false; };
+    const flash = () => { box.removeClass('gpen-rev-flash'); void box[0].offsetWidth; box.addClass('gpen-rev-flash'); setTimeout(() => box.removeClass('gpen-rev-flash'), 900); };
+    ov.on('click', '.gpen-rev-cancel', close);
+    ov.on('keydown', e => { if (e.key === 'Escape') close(); });
+    ov.on('click', '.gpen-rev-go', async () => {
+        if (box.hasClass('gpen-rev-wait')) return;
+        const instr = String(ta.val() ?? '').trim();
+        if (!instr) { flash(); return; } // 빈 입력은 기록 없이 테두리만
+        box.addClass('gpen-rev-wait'); // 시작 여부를 확인하는 동안 버튼을 잠금
+        let reason = '';
+        try { reason = await tryStartRevise(instr); } catch (e) { reason = '예상하지 못한 오류'; try { logReviseFail(`${reason}: ${String(e?.message || e).slice(0, 200)}`, instr, null); } catch { /* 무시 */ } }
+        if (reason) { box.removeClass('gpen-rev-wait'); flash(); } else close();
+    });
+    $('body').append(ov);
+    ta[0].focus();
+}
+
+/* 메시지 아이콘: 설정이 켜져 있으면 마지막 AI 메시지의 버튼 줄에만 붙인다 */
+let revHostWarned = false;
+function reviseIconSync() { // 수정 중이면 아이콘을 스피너로 (다시 누르면 취소)
+    const busy = !!run?.revise;
+    $('.gpen-rev-btn').toggleClass('gpen-rev-busy', busy).toggleClass('fa-pen-to-square', !busy).toggleClass('fa-spinner fa-spin', busy);
+}
+function syncReviseButton() {
+    try {
+        $('#chat .gpen-rev-btn').remove();
+        if (S().reviseMsg !== 'on') return;
+        const ch = ctx().chat || [], m = ch[ch.length - 1];
+        if (!m || m.is_user || m.is_system) return; // 마지막이 내 메시지면 어디에도 안 붙임
+        const mes = $('#chat > .mes').last();
+        if (!mes.length) return;
+        let host = mes.find('.extraMesButtons').first();
+        if (!host.length) host = mes.find('.mes_buttons').first();
+        if (!host.length) {
+            if (!revHostWarned) { revHostWarned = true; putSys('warn', '응답 수정 아이콘 자리를 찾지 못함', { note: '오류 아님. 메시지 버튼 줄을 찾지 못해 응답 수정 아이콘을 붙이지 못했어요. SillyTavern 버전을 확인해 보세요.', steps: '메시지 버튼 줄 검색' }); }
+            return;
+        }
+        $('<div class="mes_button gpen-rev-btn fa-solid fa-pen-to-square interactable" title="응답 수정" tabindex="0" role="button"></div>').appendTo(host);
+        reviseIconSync();
+    } catch { /* 아이콘이 안 붙어도 본 기능에는 영향 없음 */ }
+}
+let revTimer = null;
+const revSchedule = () => { clearTimeout(revTimer); revTimer = setTimeout(syncReviseButton, 150); }; // 메시지가 그려진 뒤에 붙이도록 잠깐 기다림
+function reviseUiInit() {
+    $(document).on('click', '.gpen-rev-btn', () => { if (run?.revise) cancelRun('아이콘을 다시 눌러 취소'); else openReviseModal(); });
+    try { const chatEl = document.getElementById('chat'); if (chatEl) new MutationObserver(revSchedule).observe(chatEl, { childList: true }); } catch { /* 무시 */ }
+    revSchedule();
+}
+
 const unifiedKey = st => (PERSPECTIVE[st.unifiedPick] || st.unifiedPick === 'character') ? st.unifiedPick : 'first';
 function onIconClick(mode) {
     if (run) { if (run.mode === mode) cancelRun('아이콘을 다시 눌러 취소'); return; } // 같은 아이콘을 다시 누르면 취소 (알림 없음)
@@ -1008,6 +1221,7 @@ function setBusy(mode, busy) {
         $(this).toggleClass('gpen-active', active);
         $(this).html(iconInner(m, active));
     });
+    reviseIconSync(); // 응답 수정 중이면 메시지 아이콘도 스피너로
 }
 
 /* 원문 복원 */
@@ -1278,6 +1492,12 @@ function renderPanel(root) {
             <div class="gpen-row">${segBtn('punct', 'on', '켜기')}${segBtn('punct', 'off', '끄기')}</div>
           </details>
 
+          <div class="gpen-section-title">응답 설정</div>
+          <details class="gpen-fold" data-fold="rev" ${revFoldOpen ? 'open' : ''}>
+            <summary>응답 수정 (테스트)</summary>
+            <div class="gpen-row">${segBtn('reviseMsg', 'on', '켜기')}${segBtn('reviseMsg', 'off', '끄기')}</div>
+          </details>
+
           <div class="gpen-section-title">추가 설정</div>
           <details class="gpen-fold" data-fold="dir" ${dirOpen ? 'open' : ''}>
             <summary>응답 방향 지시</summary>
@@ -1319,6 +1539,7 @@ function renderPanel(root) {
     });
     root.on('click.gpen', '[data-seg]', function () {
         S()[$(this).data('seg')] = $(this).data('v'); save();
+        if ($(this).data('seg') === 'reviseMsg') syncReviseButton(); // 켜고 끄면 메시지 아이콘을 바로 붙이거나 뗌
         $(this).closest('.gpen-row').find('.gpen-seg').removeClass('gpen-on');
         $(this).addClass('gpen-on');
     });
@@ -1340,7 +1561,7 @@ function renderPanel(root) {
     });
     root.on('click.gpen', '.gpen-fold > summary', function () { // 접이식 칸마다 펼침 상태를 따로 기억 (화면을 다시 그려도 유지)
         const open = !$(this).parent().prop('open'), f = $(this).parent().attr('data-fold');
-        if (f === 'dir') dirOpen = open; else if (f === 'gen') genOpen = open; else if (f === 'punct') punctOpen = open; else if (f === 'ban') banOpen = open; else if (f === 'std') stdOpen = open; else lenOpen = open;
+        if (f === 'dir') dirOpen = open; else if (f === 'gen') genOpen = open; else if (f === 'punct') punctOpen = open; else if (f === 'ban') banOpen = open; else if (f === 'std') stdOpen = open; else if (f === 'rev') revFoldOpen = open; else lenOpen = open;
     });
     root.on('change.gpen', 'select[data-k]', function () { S()[$(this).data('k')] = this.value; save(); });
     root.on('change.gpen', '[data-toggle="sheetRef"]', function () { S().sheetRef = this.checked ? 'on' : 'off'; save(); });
@@ -1549,6 +1770,7 @@ jQuery(() => {
     buildBar();
     addWandItem();
     addDrawer();
+    reviseUiInit();
     try { // ST 이벤트 연결: 전송·채팅 변경·생성 시작/끝/중지에 맞춰 원문 보관과 방향 지시 주입을 정리
         const { eventSource, event_types } = ctx();
         const missing = [];
@@ -1572,6 +1794,7 @@ jQuery(() => {
         on('MESSAGE_DELETED', () => {
             if (lastOriginal !== null && origKind !== 'ghost' && firstRespIdx >= 0) firstRespIdx = Math.min(firstRespIdx, (ctx().chat || []).length);
         }, false);
+        for (const n of ['CHAT_CHANGED', 'MESSAGE_SWIPED', 'MESSAGE_DELETED', 'CHARACTER_MESSAGE_RENDERED', 'USER_MESSAGE_RENDERED', 'MESSAGE_UPDATED']) on(n, revSchedule, false); // 응답 수정 아이콘이 항상 마지막 AI 메시지에만 붙게
         if (missing.length) { // 핵심 이벤트가 없으면 기능이 조용히 안 되므로 기록 (같은 내용은 한 건만 유지)
             S().logs = S().logs.filter(l => l.reason !== '이벤트 등록 실패' && l.title !== '이벤트 등록 실패');
             putSys('warn', '이벤트 등록 실패', { note: '오류 아님. 확장은 계속 실행되지만 원문 복원 정리·방향 지시 같은 일부 기능이 안 될 수 있어요. SillyTavern 버전을 확인해 보세요.', fact: `SillyTavern에서 찾지 못한 이벤트: ${missing.join(', ')}` });
