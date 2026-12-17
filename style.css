@@ -1,4 +1,4 @@
-/* Ghostpen v0.10.24 - SillyTavern 대필 확장 (버전을 올릴 때 이 주석의 버전도 index.js와 같이 고칠 것) */
+/* Ghostpen v0.10.25 - SillyTavern 대필 확장 (버전을 올릴 때 이 주석의 버전도 index.js와 같이 고칠 것) */
 /* .inline-drawer-content 의 display는 건드리지 않는다 (SillyTavern이 제어) */
 
 /* 입력창 위 아이콘 줄 (:where 라서 사용자 CSS가 항상 이김) */
@@ -395,9 +395,10 @@
 /* 시점 메뉴 글자 정렬: 아이콘마다 폭이 달라 글자 시작 위치가 흔들리던 것을, 아이콘 칸 폭을 같게 해서 줄 맞춤 */
 .gpen-pickitem i { flex: 0 0 auto; width: 1.4em; text-align: center; }
 
-/* 아이콘 꾸미기 선택 줄: 위 3개(1인칭·3인칭·고정X), 아래 3개(캐릭터·올인원·복원)를 각 1/3로 두 줄에 맞춤 */
+/* 아이콘 꾸미기 선택 줄: 위 3개(1인칭·3인칭·고정X), 아래 3개(캐릭터·올인원·복원)를 각 1/3로 두 줄에 맞추고, 7번째(응답 수정)는 3번째 줄 가로 전체 */
 .gpen-row.gpen-dselgrid { grid-auto-flow: row; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
 .gpen-dselgrid > .gpen-seg { grid-column: span 2; }
+.gpen-dselgrid > .gpen-seg[data-dsel="revise"] { grid-column: 1 / -1; }
 
 /* 대필 설정: 금지어·상시 요청 (입력칸 → 추가 버튼 → 목록. 항목 = 손잡이 / 글 / 토글 / 휴지통) */
 .gpen-addrow { display: flex; flex-direction: column; gap: 8px; margin: 0 0 8px; }
@@ -542,6 +543,10 @@ label.gpen-switch > input:focus-visible + .gpen-slider { border-color: var(--Sma
 /* 응답 수정: 마지막 AI 메시지의 수정 아이콘 + 수정 팝업 (입력칸 하나와 [취소][수정]) */
 .gpen-rev-btn { order: 999; } /* 버튼 줄 맨 오른쪽 끝에 항상 배치 */
 .gpen-rev-btn.gpen-rev-busy { color: var(--SmartThemeQuoteColor); opacity: 1; }
+/* 꾸미기에서 바꾼 모양(이모지·이미지)은 버튼 자체를 또 다른 버튼으로 보이지 않게, 글자 줄 높이(1em) 안에만 그린다 */
+.gpen-rev-btn.gpen-rev-custom { line-height: 1; }
+.gpen-rev-btn .gpen-rev-emo { display: inline-block; line-height: 1; }
+.gpen-rev-btn img { width: 1em; height: 1em; object-fit: contain; display: block; }
 /* <dialog>를 showModal()로 띄워 최상위 창(Top Layer)에 올린다. z-index·부모 transform과 상관없이 늘 맨 위·가운데 */
 dialog.gpen-rev-dlg {
     position: fixed;

@@ -1,6 +1,6 @@
-// Ghostpen v0.10.24 - SillyTavern 대필 확장 (버전을 올릴 때 이 주석과 아래 VERSION 두 곳을 같이 고칠 것)
+// Ghostpen v0.10.25 - SillyTavern 대필 확장 (버전을 올릴 때 이 주석과 아래 VERSION 두 곳을 같이 고칠 것)
 const MODULE = 'ghostpen';
-const VERSION = '0.10.24';
+const VERSION = '0.10.25';
 const RULES_TITLE = '대필 설정'; // 이름을 바꾸려면 여기만 고치면 됨
 // 레이아웃을 추가할 때 고칠 곳: 여기 / buildBar의 레이아웃 분기와 클래스 지우기 / 설정 화면의 레이아웃 버튼 목록 / style.css의 #send_form.gpen-<값> 규칙
 const LAYOUTS = ['row', 'custom', 'ded1', 'ded2']; // ded1 = 전용1(비행기 윗줄), ded2 = 전용2(비행기 아랫줄). 목록에 없는 값은 'row'로 처리
@@ -26,7 +26,8 @@ const DEFAULTS = {
     recent: 4,
     profileId: '',        // '' = 선택 안 함
     timeoutSec: 120,
-    reviseMsg: 'off',     // 응답 수정: 마지막 AI 메시지에 수정 아이콘을 붙일지 (on | off)
+    reviseMsg: 'off',     // 응답 수정: 마지막 AI 메시지에 수정 아이콘을 붙일지 (on | off | true)
+    reviseBar: false,     // 응답 수정: 입력창 아이콘 줄에 수정 아이콘을 둘지 (true | false)
     sendDir: 'on',        // 응답 방향 지시: 전송한 메시지의 // 줄을 캐릭터 반응 지시로 쓸지 (on | off)
     sheetRef: 'on',       // 캐릭터·페르소나 시트: 대필 시 캐릭터 설명과 페르소나를 포함할지 (on | off)
     loreRef: 'on',        // 로어북 참고: 대필 시 로어북(월드 인포)을 포함할지 (on | off)
@@ -67,6 +68,7 @@ function S() {
     return st;
 }
 const save = () => ctx().saveSettingsDebounced();
+const isRevMsgOn = st => st.reviseMsg === 'on' || st.reviseMsg === true; // 예전에 true로 저장한 설정도 켜진 것으로 봄
 const activeTexts = list => (Array.isArray(list) ? list : []).filter(i => i && i.on && String(i.text || '').trim()).map(i => String(i.text).trim());
 const matchPreset = st => Object.entries(LENGTH_PRESETS).find(([, [a, b]]) => a === st.minChars && b === st.maxChars)?.[0];
 
@@ -1158,7 +1160,7 @@ function openReviseModal() {
     reviseModal = true;
     const dlg = $(`<dialog class="gpen-rev-dlg" aria-modal="true">
         <div class="gpen-rev-title"><i class="fa-solid fa-pen-to-square"></i><span>응답 수정</span></div>
-        <textarea class="text_pole gpen-rev-input" rows="8" autocomplete="off"></textarea>
+        <textarea class="text_pole gpen-rev-input" rows="8" autocomplete="off" placeholder="수정 할 내용을 입력하세요."></textarea>
         <div class="gpen-rev-btns"><button type="button" class="gpen-btn gpen-rev-cancel"><span>취소</span></button><button type="button" class="gpen-btn gpen-rev-go"><span>수정</span></button></div>
     </dialog>`);
     const box = dlg, ta = dlg.find('.gpen-rev-input');
@@ -1187,9 +1189,20 @@ function openReviseModal() {
 
 /* 메시지 아이콘: 설정이 켜져 있으면 마지막 AI 메시지의 버튼 줄에만 붙인다 */
 let revHostWarned = false;
-function reviseIconSync() { // 수정 중이면 아이콘을 스피너로 (다시 누르면 취소)
+function revBtnPaint(b) { // 메시지 아이콘을 지금 꾸미기 모양(기본·이모지·이미지)과 아이콘 색에 맞게 그리고, 수정 중에는 스피너로 (테두리·크기는 메시지 버튼 줄에 어울리지 않아 적용하지 않음)
     const busy = !!run?.revise;
-    $('.gpen-rev-btn').toggleClass('gpen-rev-busy', busy).toggleClass('fa-pen-to-square', !busy).toggleClass('fa-spinner fa-spin', busy);
+    b.toggleClass('gpen-rev-busy', busy)
+        .removeClass('gpen-rev-custom fa-solid fa-pen-to-square fa-spinner fa-spin')
+        .removeAttr('style').empty();
+    if (busy) { b.addClass('fa-solid fa-spinner fa-spin'); return; }
+    const c = ic('revise');
+    if (c.kind === 'emoji' && c.emoji) { b.addClass('gpen-rev-custom').append(`<span class="gpen-rev-emo">${esc(c.emoji)}</span>`); return; }
+    if (c.kind === 'image' && safeSrc(c.img)) { b.addClass('gpen-rev-custom').append(`<img src="${esc(c.img)}" alt="" draggable="false">`); return; }
+    b.addClass('fa-solid fa-pen-to-square');
+    if (safeColor(c.color)) b.attr('style', `color:${c.color};`);
+}
+function reviseIconSync() { // 수정 중이면 메시지 아이콘을 스피너로 (다시 누르면 취소), 끝나면 꾸민 아이콘으로 되돌림
+    $('.gpen-rev-btn').each(function () { revBtnPaint($(this)); });
 }
 
 /* 응답 수정 중 말풍선: 실제 채팅 데이터(ctx().chat[i].mes)는 건드리지 않고,
@@ -1253,7 +1266,7 @@ function revWaveEnd() { revWaveWatch(false); revWaveStop(true); }
 function syncReviseButton() {
     try {
         $('#chat .gpen-rev-btn').remove();
-        if (S().reviseMsg !== 'on') return;
+        if (!isRevMsgOn(S())) return;
         const ch = ctx().chat || [], m = ch[ch.length - 1];
         if (!m || m.is_user || m.is_system) return; // 마지막이 내 메시지면 어디에도 안 붙임
         const mes = $('#chat > .mes').last();
@@ -1264,7 +1277,7 @@ function syncReviseButton() {
             if (!revHostWarned) { revHostWarned = true; putSys('warn', '응답 수정 아이콘 자리를 찾지 못함', { note: '오류 아님. 메시지 버튼 줄을 찾지 못해 응답 수정 아이콘을 붙이지 못했어요. SillyTavern 버전을 확인해 보세요.', steps: '메시지 버튼 줄 검색' }); }
             return;
         }
-        $('<div class="mes_button gpen-rev-btn fa-solid fa-pen-to-square interactable" title="응답 수정" tabindex="0" role="button"></div>').appendTo(host);
+        $('<div class="mes_button gpen-rev-btn interactable" title="응답 수정" tabindex="0" role="button"></div>').appendTo(host);
         reviseIconSync();
     } catch { /* 아이콘이 안 붙어도 본 기능에는 영향 없음 */ }
 }
@@ -1310,10 +1323,10 @@ function clearOriginal() { lastOriginal = null; origKind = ''; respSeen = 0; fir
 
 
 /* 아이콘 꾸미기 */
-const ICON_KEYS = ['first', 'third', 'keep', 'character', 'unified', 'restore'];
+const ICON_KEYS = ['first', 'third', 'keep', 'character', 'unified', 'restore', 'revise'];
 const ICON_DEF = { kind: 'default', emoji: '', img: '', size: 32, color: '', bcolor: '', shape: 'default' };
 const SHAPES = { default: '기본', round: '원', square: '네모', none: '없음' };
-const iconMeta = k => k === 'restore' ? { label: '복원', icon: 'fa-rotate-left' } : MODE[k];
+const iconMeta = k => k === 'restore' ? { label: '복원', icon: 'fa-rotate-left' } : k === 'revise' ? { label: '응답 수정', icon: 'fa-pen-to-square' } : MODE[k];
 const ic = k => ({ ...ICON_DEF, ...(S().icons?.[k] || {}) });
 function setIc(k, patch) { const s = S(); if (!s.icons) s.icons = {}; s.icons[k] = { ...ic(k), ...patch }; save(); }
 const safeColor = c => /^#[0-9a-f]{6}$/i.test(c || '') ? c : '';
@@ -1378,7 +1391,7 @@ let iconPane = ''; // 설정에서 열린 칸: '' (모두 닫힘) | 'place' | 'd
 function decoHtml() {
     const c = ic(decoSel);
     const seg = (attr, v, label, cur) => `<button type="button" class="gpen-btn gpen-seg ${cur === v ? 'gpen-on' : ''}" data-${attr}="${v}"><span>${label}</span></button>`;
-    // 선택 줄: 위 3개(1인칭·3인칭·고정X) + 아래 3개(캐릭터·올인원·복원), 배치는 CSS .gpen-dselgrid
+    // 선택 줄: 위 3개(1인칭·3인칭·고정X) + 아래 3개(캐릭터·올인원·복원) + 3번째 줄 전체(응답 수정), 배치는 CSS .gpen-dselgrid
     const sels = ICON_KEYS.map(k => seg('dsel', k, iconMeta(k).label, decoSel)).join('');
     const colorRow = (key, label, val) => {
         const set = safeColor(val);
@@ -1449,7 +1462,7 @@ function buildBar() {
     let bar = $('#ghostpen_bar');
     bar.children('.gpen-icon').remove(); // 우리 아이콘만 교체 (다른 확장이 줄 안에 붙인 것은 지우지 않음)
     const active = Object.entries(MODE).filter(([, v]) => st[v.flag]);
-    if (!active.length) {
+    if (!active.length && !st.reviseBar) { // 시점이 다 꺼져도 응답 수정(입력창)이 켜져 있으면 바를 둔다
         $('#send_form').removeClass('gpen-custom gpen-ded1 gpen-ded2');
         if (bar.length && !bar.children().length) bar.remove();
         updateRestoreUI(); return;
@@ -1457,12 +1470,19 @@ function buildBar() {
     if (!bar.length) bar = $('<div id="ghostpen_bar"></div>');
     const icons = $('<div></div>');
     $(`<div class="gpen-icon gpen-restore" title="원문 복원" style="${iconStyle('restore')}">${iconInner('restore')}</div>`).on('click', restoreOriginal).appendTo(icons);
-    for (const [k, v] of active) {
+    const addMode = ([k, v]) => { // 시점 아이콘 (올인원은 항상 맨 마지막이라 따로 붙임)
         const title = k === 'unified' ? `${v.label} (${MODE[unifiedKey(st)].label}) - 꾹 누르면 시점 선택` : v.label;
         const el = $(`<div class="gpen-icon" data-mode="${k}" title="${title}" style="${iconStyle(k)}">${iconInner(k)}</div>`);
         if (k === 'unified') bindUnifiedPress(el); else el.on('click', () => onIconClick(k));
         el.appendTo(icons);
+    };
+    active.filter(([k]) => k !== 'unified').forEach(addMode); // 1인칭·3인칭·고정X·캐릭터
+    if (st.reviseBar) { // 응답 수정: 누르면 수정 팝업, 수정 중에 누르면 취소
+        const rev = $(`<div class="gpen-icon" data-mode="revise" title="응답 수정" style="${iconStyle('revise')}">${iconInner('revise')}</div>`);
+        rev.on('click', () => { if (run?.revise) cancelRun('아이콘을 다시 눌러 취소'); else if (!run) openReviseModal(); });
+        rev.appendTo(icons);
     }
+    active.filter(([k]) => k === 'unified').forEach(addMode); // 올인원은 언제나 맨 마지막
     bar.prepend(icons.children());
     bar.removeClass('gpen-al-left gpen-al-center gpen-al-right').addClass(`gpen-al-${alignOf(st)}`);
     $('#send_form').removeClass('gpen-custom gpen-ded1 gpen-ded2'); // 레이아웃을 늘릴 때 새 클래스도 여기서 먼저 지울 것
@@ -1512,6 +1532,7 @@ function renderPanel(root) {
     if (st.profileId && cm && !profiles.some(p => p.id === st.profileId)) { st.profileId = ''; save(); }
     const opt = (v, label, cur) => `<option value="${esc(v)}" ${String(cur) === String(v) ? 'selected' : ''}>${esc(label)}</option>`;
     const chip = m => `<button type="button" class="gpen-btn gpen-chip ${st[MODE[m].flag] ? 'gpen-on' : ''}" data-flag="${MODE[m].flag}"><i class="fa-solid ${MODE[m].icon}"></i><span>${MODE[m].label}</span></button>`;
+    const rchip = (k, icon, label, on) => `<button type="button" class="gpen-btn gpen-chip ${on ? 'gpen-on' : ''}" data-rflag="${k}"><i class="fa-solid ${icon}"></i><span>${label}</span></button>`; // 응답 수정 활성화 칩 (시점 칩과 같은 모양, 누를 때마다 켜고 끔)
     const segBtn = (k, v, label) => `<button type="button" class="gpen-btn gpen-seg ${st[k] === v ? 'gpen-on' : ''}" data-seg="${k}" data-v="${v}"><span>${label}</span></button>`;
     const preset = matchPreset(st);
     const lenBtn = (v, label) => `<button type="button" class="gpen-btn gpen-seg ${preset === v ? 'gpen-on' : ''}" data-lenp="${v}"><span>${label}</span></button>`;
@@ -1563,16 +1584,16 @@ function renderPanel(root) {
 
           <div class="gpen-section-title">응답 설정</div>
           <details class="gpen-fold" data-fold="rev" ${revFoldOpen ? 'open' : ''}>
-            <summary>응답 수정 (테스트)</summary>
-            <div class="gpen-row">${segBtn('reviseMsg', 'on', '켜기')}${segBtn('reviseMsg', 'off', '끄기')}</div>
+            <summary>활성화 (테스트)</summary>
+            <div class="gpen-row">${rchip('reviseBar', 'fa-keyboard', '입력창', !!st.reviseBar)}${rchip('reviseMsg', 'fa-comment-dots', '메시지', isRevMsgOn(st))}</div>
           </details>
 
-          <div class="gpen-section-title">추가 설정</div>
           <details class="gpen-fold" data-fold="dir" ${dirOpen ? 'open' : ''}>
             <summary>응답 방향 지시</summary>
             <div class="gpen-row">${segBtn('sendDir', 'on', '켜기')}${segBtn('sendDir', 'off', '끄기')}</div>
           </details>
 
+          <div class="gpen-section-title">추가 설정</div>
           <details class="gpen-fold" data-fold="gen" ${genOpen ? 'open' : ''}>
             <summary>생성 옵션</summary>
             <div class="gpen-field"><label>연결 프로필</label>
@@ -1608,9 +1629,14 @@ function renderPanel(root) {
     });
     root.on('click.gpen', '[data-seg]', function () {
         S()[$(this).data('seg')] = $(this).data('v'); save();
-        if ($(this).data('seg') === 'reviseMsg') syncReviseButton(); // 켜고 끄면 메시지 아이콘을 바로 붙이거나 뗌
         $(this).closest('.gpen-row').find('.gpen-seg').removeClass('gpen-on');
         $(this).addClass('gpen-on');
+    });
+    root.on('click.gpen', '[data-rflag]', function () { // 응답 수정 활성화 칩: 입력창(아이콘 줄) / 메시지(마지막 AI 메시지 버튼 줄)
+        const k = $(this).attr('data-rflag');
+        if (k === 'reviseBar') { S().reviseBar = !S().reviseBar; save(); buildBar(); }
+        else { S().reviseMsg = isRevMsgOn(S()) ? 'off' : 'on'; save(); syncReviseButton(); }
+        $(this).toggleClass('gpen-on', k === 'reviseBar' ? !!S().reviseBar : isRevMsgOn(S()));
     });
     root.on('click.gpen', '[data-lenp]', function () {
         const [a, b] = LENGTH_PRESETS[$(this).data('lenp')];
@@ -1712,6 +1738,7 @@ function renderPanel(root) {
         $(document).on('pointermove.gpendrag', move).on('pointerup.gpendrag pointercancel.gpendrag', end);
     });
     const refreshDeco = () => root.find('.gpen-deco-body').html(decoHtml());
+    const refreshIcons = () => { buildBar(); syncReviseButton(); }; // 꾸미기를 바꾸면 입력창·메시지창 아이콘을 바로 같이 바꿈
     const refreshPreview = () => root.find('.gpen-deco-preview .gpen-icon').attr('style', iconStyle(decoSel) + 'cursor:default').html(iconInner(decoSel));
     const warn = msg => { try { window.toastr?.warning(msg); } catch { /* 무시 */ } };
     root.on('click.gpen', '[data-ipane]', function () {
@@ -1730,28 +1757,28 @@ function renderPanel(root) {
         root.find('[data-dalign]').each(function () { $(this).toggleClass('gpen-on', $(this).data('dalign') === alignOf(S())); });
     });
     root.on('click.gpen', '[data-dsel]', function () { decoSel = $(this).data('dsel'); refreshDeco(); });
-    root.on('click.gpen', '[data-dkind]', function () { setIc(decoSel, { kind: $(this).data('dkind') }); buildBar(); refreshDeco(); });
-    root.on('click.gpen', '[data-dshape]', function () { setIc(decoSel, { shape: $(this).data('dshape') }); buildBar(); refreshDeco(); });
+    root.on('click.gpen', '[data-dkind]', function () { setIc(decoSel, { kind: $(this).data('dkind') }); refreshIcons(); refreshDeco(); });
+    root.on('click.gpen', '[data-dshape]', function () { setIc(decoSel, { shape: $(this).data('dshape') }); refreshIcons(); refreshDeco(); });
     root.on('click.gpen', '.gpen-dstep-btn', function () {
         const c = ic(decoSel);
         const size = Math.min(64, Math.max(20, (Number(c.size) || 32) + 2 * Number($(this).data('dd'))));
         setIc(decoSel, { size });
         $(this).closest('.gpen-dstep').find('.gpen-step-val').text(size);
-        buildBar(); refreshPreview();
+        refreshIcons(); refreshPreview();
     });
-    root.on('input.gpen', '[data-dtext]', function () { setIc(decoSel, { emoji: this.value.trim() }); buildBar(); refreshPreview(); });
+    root.on('input.gpen', '[data-dtext]', function () { setIc(decoSel, { emoji: this.value.trim() }); refreshIcons(); refreshPreview(); });
     root.on('change.gpen', '[data-dimg]', function () {
         const u = this.value.trim();
         if (u && !safeSrc(u)) { warn('이미지 주소는 http(s)://로 시작해야 해요.'); return; }
         if (!u && String(ic(decoSel).img).startsWith('data:')) return; // 올린 이미지는 빈칸으로 지워지지 않게
-        setIc(decoSel, { img: u }); buildBar(); refreshPreview();
+        setIc(decoSel, { img: u }); refreshIcons(); refreshPreview();
     });
     root.on('click.gpen', '[data-dupload]', function () { root.find('[data-dfile]').trigger('click'); });
     root.on('change.gpen', '[data-dfile]', async function () {
         const f = this.files?.[0]; this.value = '';
         if (!f) return;
         if (f.size > 5 * 1024 * 1024) { warn('5MB 이하 이미지만 쓸 수 있어요.'); return; }
-        try { setIc(decoSel, { img: await fileToIcon(f) }); buildBar(); refreshDeco(); }
+        try { setIc(decoSel, { img: await fileToIcon(f) }); refreshIcons(); refreshDeco(); }
         catch { warn('이미지를 불러오지 못했어요.'); }
     });
     root.on('input.gpen', '.gpen-rgb, .gpen-rng', function () {
@@ -1767,17 +1794,17 @@ function renderPanel(root) {
         fold.find('.gpen-swatch').css('background', hex);
         fold.find('.gpen-fold-state').text(`RGB ${vals.map(v => Math.min(255, Math.max(0, Math.round(Number(v) || 0)))).join(', ')}`);
         row.find('[data-dcolor-reset] span').text('기본색으로');
-        buildBar(); refreshPreview();
+        refreshIcons(); refreshPreview();
     });
     root.on('change.gpen', '.gpen-rgb', function () {
         this.value = Math.min(255, Math.max(0, Math.round(Number(this.value) || 0)));
         $(this).trigger('input');
     });
-    root.on('click.gpen', '[data-dcolor-reset]', function () { setIc(decoSel, { [$(this).data('dcolor-reset')]: '' }); buildBar(); refreshDeco(); });
-    root.on('click.gpen', '[data-dreset]', function () { const s = S(); if (s.icons) delete s.icons[decoSel]; save(); buildBar(); refreshDeco(); });
+    root.on('click.gpen', '[data-dcolor-reset]', function () { setIc(decoSel, { [$(this).data('dcolor-reset')]: '' }); refreshIcons(); refreshDeco(); });
+    root.on('click.gpen', '[data-dreset]', function () { const s = S(); if (s.icons) delete s.icons[decoSel]; save(); refreshIcons(); refreshDeco(); });
     root.on('click.gpen', '[data-dresetall]', function () {
         if (!window.confirm('모든 아이콘을 기본값으로 되돌릴까요?')) return;
-        S().icons = {}; save(); buildBar(); refreshDeco();
+        S().icons = {}; save(); refreshIcons(); refreshDeco();
     });
     root.on('click.gpen', '.gpen-restore-btn', restoreOriginal);
     const copyText = async (t, btn, label) => {
