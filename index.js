@@ -1,6 +1,6 @@
-// Ghostpen v1.0.0 - SillyTavern 대필 확장 (버전을 올릴 때 이 주석과 아래 VERSION 두 곳을 같이 고칠 것)
+// Ghostpen v1.0.1 - SillyTavern 대필 확장 (버전을 올릴 때 이 주석과 아래 VERSION 두 곳을 같이 고칠 것)
 const MODULE = 'ghostpen';
-const VERSION = '1.0.0';
+const VERSION = '1.0.1';
 const RULES_TITLE = '대필 설정'; // 이름을 바꾸려면 여기만 고치면 됨
 // 레이아웃을 추가할 때 고칠 곳: 여기 / buildBar의 레이아웃 분기와 클래스 지우기 / 설정 화면의 레이아웃 버튼 목록 / style.css의 #send_form.gpen-<값> 규칙
 const LAYOUTS = ['row', 'custom', 'ded1', 'ded2']; // ded1 = 전용1(비행기 윗줄), ded2 = 전용2(비행기 아랫줄). 목록에 없는 값은 'row'로 처리
@@ -734,7 +734,7 @@ async function runGhostpen(mode) {
     } catch (e) {
         if (!run || run.id !== id || me.cancelled) { putCancel(false); return; } // 취소는 실패 아님
         const timedOut = me.timedOut;
-        failToast('👻 펜 뽀려요 대필 실패 ! 👻');
+        failToast('꒰ა <i class="fa-solid fa-ghost"></i> 대필 실패 <i class="fa-solid fa-ghost"></i> ໒꒱');
         const msg = timedOut ? `${st.timeoutSec}초 안에 응답이 오지 않았어요.` : String(e?.message || e).slice(0, 600);
         const info = classifyError(msg, !!timedOut);
         const title = timedOut ? '시간 초과' : (info.title || e?.title || '오류로 종료');
@@ -772,7 +772,7 @@ const cancelGhost = why => { if (run && !run.char) cancelRun(why); }; // 전송�
 const DIR_KEY = 'gpen_direction';
 let dirOn = false;
 function failToast(msg) {
-    toastr.error(msg)?.css({ 'border-radius': '14px', 'background-color': 'var(--SmartThemeBlurTintColor)', 'background-image': 'none', color: 'var(--SmartThemeBodyColor)', border: '1px solid var(--SmartThemeBorderColor)' });
+    toastr.error(msg, '', { escapeHtml: false })?.css({ 'border-radius': '14px', 'background-color': 'var(--SmartThemeBlurTintColor)', 'background-image': 'none', color: 'var(--SmartThemeBodyColor)', border: '1px solid var(--SmartThemeBorderColor)' });
 }
 let pendingDir = null; // 채팅 완성: 프롬프트가 만들어지는 순간 맨 끝에 붙일 방향 지시 (붙이면 비움)
 let genType = '';
@@ -1002,7 +1002,7 @@ async function runCharacter(mode) {
         run = null; setBusy(mode, false);
         clearDirection(); restoreIfEmpty();
         const d = diag, f = diagFields(); diagDrop();
-        failToast('👻 캐릭터 응답 시작 실패 👻');
+        failToast('꒰ა <i class="fa-solid fa-ghost"></i> 캐릭터 응답 실패 <i class="fa-solid fa-ghost"></i> ໒꒱');
         const msg = String(e?.message || e).slice(0, 600);
         const info = classifyError(msg);
         putSys('fail', info.title || '응답 생성 시작 실패', {
@@ -1021,19 +1021,16 @@ async function runCharacter(mode) {
 const REVISE_MARK = '[응답 수정 지시]'; // 진단이 프롬프트에서 찾는 머리말
 const REVISE_HEAD = [
     REVISE_MARK,
-    '아래 <response_to_revise>는 {{char}}가 쓴 응답입니다. <revision_request>의 지시에 따라 이 응답을 다시 작성하세요. 수정 대상은 이 응답뿐입니다.',
+    '아래 <response_to_revise>는 {{char}}가 쓴 응답입니다. <revision_request>를 반영해 이 응답을 다시 쓰세요. 수정 대상은 이 응답뿐입니다.',
     '',
-    '규칙:',
-    '1. 수정 요청을 최우선으로 반영하세요.',
-    '2. 수정 요청으로 바뀐 내용에 맞춰 이어지는 대화·반응·행동·흐름·장면이 자연스럽게 맞물리도록 함께 조정하세요.',
-    '3. 수정 요청이 건드리지 않은 설정·관계·사건의 큰 틀은 유지하되, 바뀐 내용과 어색하거나 충돌하는 부분은 자연스럽게 고쳐 쓰세요.',
-    '4. 장면·분위기·상황을 바꾸라는 요청이면 그 변화가 응답 전체에 자연스럽게 반영되게 쓰세요. 다만 현재 응답이 끝난 뒤의 다음 전개를 새로 이어 쓰지는 마세요.',
-    '5. 일부를 삭제하라는 요청이면 해당 부분을 제거하고 앞뒤가 자연스럽게 이어지게 하세요.',
-    '6. 요청이 짧거나 넓게 열려 있으면, 앞뒤 맥락과 캐릭터·상황에 어울리게 가장 자연스러운 방향으로 풀어서 반영하세요.',
-    '7. {{char}}의 성격·말투·세계관과 기존 대화의 맥락·설정에 어긋나지 않게 쓰세요. 수정 요청과 충돌하면 수정 요청을 따르세요.',
-    '8. 요청이 바꾸라고 하지 않는 한 수정 대상의 언어·문체·시점·서식(마크다운, 행동 묘사 방식, 줄바꿈)을 유지하세요. 분량은 수정 범위와 요청에 맞게 자연스럽게 정하세요.',
-    '9. 수정 요청의 문구를 응답 본문에 그대로 옮기지 마세요. 특정 문장을 넣으라는 요청은 예외입니다.',
-    '10. 수정된 응답 본문만 출력하세요. 설명·요약·사과·머리말·맺음말·수정 내역을 덧붙이지 마세요. 본문 전체를 새 따옴표나 코드 블록으로 감싸지 말고, 원래 응답의 대사 따옴표와 서식은 그대로 쓰세요.',
+    '1. 수정 요청의 의도를 가장 잘 구현하는 방향으로 다시 쓰세요. 요청이 닿는 범위에서는 원문의 형태(서술·대사 구분, 문단 구성)에 얽매이지 말고 요청의 의도를 기준으로 삼으세요.',
+    '2. 요청이 짧거나 열려 있으면 앞뒤 맥락과 인물·상황에 가장 어울리는 방향으로 풀어 반영하세요.',
+    '3. 바뀐 내용에 맞춰 이어지는 대화·반응·행동·흐름·장면을 함께 조정하고, 어긋나는 부분은 자연스럽게 고치세요. 장면·분위기 변경 요청은 응답 전체에 반영하되, 응답이 끝난 뒤의 다음 전개는 새로 쓰지 마세요.',
+    '4. 요청이 닿지 않는 설정·관계·사건의 큰 틀은 유지하세요.',
+    '5. 응답에 등장하는 모든 인물의 성격·말투와 세계관, 기존 맥락을 따르세요. 요청과 충돌하면 요청을 따르세요.',
+    '6. 요청이 바꾸라고 하지 않는 한 원문의 언어·문체·시점·서식(마크다운, 대사 따옴표)을 유지하세요. 새로 쓰는 대사도 같은 서식을 따르고, 분량은 수정 의도에 맞게 정하세요.',
+    '7. 요청 문구를 본문에 그대로 옮기지 마세요. 특정 문장을 넣으라는 요청은 예외입니다.',
+    '8. 수정된 본문만 출력하세요. 설명·머리말·맺음말·수정 내역 없이, 본문 전체를 새 따옴표나 코드 블록으로 감싸지 마세요.',
 ].join('\n');
 // 매크로({{char}} 등)는 안내문과 사용자가 쓴 지시에만 풀고, 수정 대상 본문은 풀지 않고 그대로 넣는다 (본문 안의 {{...}}가 바뀌지 않게)
 const reviseText = (sub, original, request) => `${sub(REVISE_HEAD)}\n\n<response_to_revise>\n${original}\n</response_to_revise>\n\n<revision_request>\n${sub(request)}\n</revision_request>`;
@@ -1085,6 +1082,7 @@ async function triggerSwipe(id) { // 마지막 스와이프로 옮긴 뒤, 오�
         if (run?.id !== id) return;
         if (swipeIdOf(last()) === sid) throw new Error('마지막 스와이프로 이동하지 못했어요.');
     }
+    if (moves > 0) { await gpSleep(150); if (run?.id !== id) return; } // 마지막 스와이프로 옮긴 직후 바로 누르지 않게 잠깐 기다림
     const b = lastSwipeBtn();
     if (!b) throw new Error('오른쪽 스와이프 버튼을 찾지 못했어요.');
     if (diag) diag.trigger = `마지막 메시지의 오른쪽 스와이프 버튼 클릭 (마지막 스와이프로 ${moves}칸 이동 후)`;
@@ -1134,8 +1132,8 @@ async function startRevise(instr, tgt) {
         run = null; setBusy('revise', false);
         revWaveEnd();
         clearDirection();
+        const d = diag, f = diagFields(); diagDrop(); // stopChatGeneration이 쏘는 GENERATION_STOPPED로 [취소] 기록이 겹치지 않게 먼저 걷어냄
         try { stopChatGeneration(); } catch { /* 무시 */ }
-        const d = diag, f = diagFields(); diagDrop();
         const msg = String(e?.message || e).slice(0, 600);
         const info = classifyError(msg);
         const title = info.title || (stage === '생성 시작 확인' ? '생성이 시작되지 않음' : '응답 수정 시작 실패');
@@ -1175,10 +1173,13 @@ function openReviseModal() {
     const dlg = $(`<dialog class="gpen-rev-dlg" aria-modal="true">
         <div class="gpen-rev-title"><i class="fa-solid fa-pen-to-square"></i><span>메시지 수정</span></div>
         <div class="gpen-rev-stand" hidden></div>
-        <textarea class="text_pole gpen-rev-input" rows="8" autocomplete="off" placeholder="수정 사항 입력"></textarea>
+        <div class="gpen-rev-wrap"><textarea class="text_pole gpen-rev-input" rows="8" autocomplete="off"></textarea><span class="gpen-rev-ph" aria-hidden="true">˚₊‧꒰ა <i class="fa-solid fa-ghost"></i> ໒꒱ ‧₊˚</span></div>
         <div class="gpen-rev-btns"><button type="button" class="gpen-btn gpen-rev-cancel"><span>취소</span></button><button type="button" class="gpen-btn gpen-rev-go"><span>수정</span></button></div>
     </dialog>`);
-    const box = dlg, ta = dlg.find('.gpen-rev-input');
+    const box = dlg, ta = dlg.find('.gpen-rev-input'), ph = dlg.find('.gpen-rev-ph');
+    const phSync = () => ph.prop('hidden', String(ta.val() ?? '').length > 0); // 입력칸에 글이 있으면 안내 문구를 숨김
+    ta.on('input', phSync);
+    phSync();
     revStandBox = dlg.find('.gpen-rev-stand');
     paintRevStand(); // 상시 수정이 없으면 숨긴 채로 열림
     const close = () => {
@@ -1543,7 +1544,7 @@ function syncLengthUI(root) {
 
 /* 대필 설정: 금지어·상시 요청 목록 (항목 = { id, text, on }) */
 const RULE_LISTS = {
-    banned: { placeholder: '예: 챗생, 이즈, 현생' }, // 입력칸 예시 문구 (금지어는 쉼표로 여러 개를 한 번에 넣을 수 있음)
+    banned: { placeholder: '쉼표(,)로 구분하여 입력' }, // 입력칸 예시 문구 (금지어는 쉼표로 여러 개를 한 번에 넣을 수 있음)
     standing: { placeholder: '예: 고스트를 사랑한다고 말해' },
     revStanding: { placeholder: '예: 고스트가 사랑한다고 말했다.' },
 };
