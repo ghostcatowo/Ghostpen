@@ -577,7 +577,7 @@ dialog.gpen-rev-dlg::backdrop { background: rgba(0, 0, 0, 0.55); }
 .gpen-rev-srow { display: flex; flex: 0 0 auto; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; border-radius: 10px; border: 1px solid var(--SmartThemeBorderColor); min-height: 34px; box-sizing: border-box; }
 .gpen-rev-stext { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.95em; } /* 한 줄에 들어가는 만큼 보이고 넘치면 … */
 .gpen-rev-wrap { position: relative; }
-.gpen-rev-ph { position: absolute; top: 10px; left: 12px; pointer-events: none; opacity: 0.55; white-space: nowrap; } /* 입력칸 안쪽 여백에 맞춘 안내 문구 */
+.gpen-rev-ph { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); pointer-events: none; opacity: 0.55; white-space: nowrap; } /* 입력칸 정가운데에 놓는 안내 문구 */
 .gpen-rev-ph[hidden] { display: none; }
 .gpen-rev-input { width: 100%; box-sizing: border-box; min-height: 160px; margin: 0; padding: 10px 12px; resize: vertical; } /* 글자가 테두리에 붙지 않게 안쪽 여유 */
 .gpen-rev-btns { display: flex; justify-content: center; gap: 8px; }
