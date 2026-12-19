@@ -772,7 +772,7 @@ const cancelGhost = why => { if (run && !run.char) cancelRun(why); }; // 전송�
 const DIR_KEY = 'gpen_direction';
 let dirOn = false;
 function failToast(msg) {
-    toastr.error(msg, '', { escapeHtml: false })?.css({ 'border-radius': '14px', 'background-color': 'var(--SmartThemeBlurTintColor)', 'background-image': 'none', color: 'var(--SmartThemeBodyColor)', border: '1px solid var(--SmartThemeBorderColor)' });
+    toastr.error(msg, '', { escapeHtml: false })?.css({ 'border-radius': '999px', padding: '12px 24px', 'text-align': 'center', 'background-color': 'var(--SmartThemeBlurTintColor)', 'background-image': 'none', color: 'var(--SmartThemeBodyColor)', border: '1px solid var(--SmartThemeBorderColor)' });
 }
 let pendingDir = null; // 채팅 완성: 프롬프트가 만들어지는 순간 맨 끝에 붙일 방향 지시 (붙이면 비움)
 let genType = '';
