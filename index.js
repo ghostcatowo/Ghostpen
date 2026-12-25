@@ -1576,7 +1576,8 @@ let ruleDragging = false; // 항목을 끄는 중이면 true (끄는 동안 다�
 const newItemId = () => 'i' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 function ruleItemsHtml(key) {
     const arr = S()[key];
-    return arr.map(it => `<div class="gpen-item ${it.on ? '' : 'gpen-item-off'}" data-id="${esc(it.id)}"><span class="gpen-handle" title="끌어서 순서 바꾸기"><i class="fa-solid fa-grip-vertical"></i></span><span class="gpen-item-text">${esc(it.text)}</span><button type="button" class="gpen-switch ${it.on ? 'gpen-on' : ''}" data-itog role="switch" aria-checked="${it.on ? 'true' : 'false'}" title="켜기/끄기"></button><button type="button" class="gpen-iconbtn gpen-item-del" data-idel title="삭제"><i class="fa-solid fa-trash"></i></button></div>`).join(''); // 비어 있으면 아무것도 안 보임
+    const clip = key === 'banned' ? '' : ' gpen-clip'; // 상시 요청·상시 수정은 기본 1줄 말줄임, 글자를 탭하면 펼침
+    return arr.map(it => `<div class="gpen-item ${it.on ? '' : 'gpen-item-off'}" data-id="${esc(it.id)}"><span class="gpen-handle" title="끌어서 순서 바꾸기"><i class="fa-solid fa-grip-vertical"></i></span><span class="gpen-item-text${clip}">${esc(it.text)}</span><button type="button" class="gpen-switch ${it.on ? 'gpen-on' : ''}" data-itog role="switch" aria-checked="${it.on ? 'true' : 'false'}" title="켜기/끄기"></button><button type="button" class="gpen-iconbtn gpen-item-del" data-idel title="삭제"><i class="fa-solid fa-trash"></i></button></div>`).join(''); // 비어 있으면 아무것도 안 보임
 }
 function ruleListHtml(key) {
     const input = key === 'banned'
@@ -1757,6 +1758,9 @@ function renderPanel(root) {
     root.on('click.gpen', '[data-idel]', function () {
         const { key, item } = ruleOf(this); if (!item) return;
         S()[key] = S()[key].filter(i => i !== item); save(); refreshRuleList(key);
+    });
+    root.on('click.gpen', '.gpen-item-text.gpen-clip', function () { // 상시 요청·상시 수정 글자를 탭하면 1줄 말줄임 ↔ 전체 펼침 (손잡이·스위치·휴지통은 제외)
+        $(this).closest('.gpen-item').toggleClass('is-open');
     });
     root.on('pointerdown.gpen', '.gpen-handle', function (e) { // 손잡이를 잡았을 때만 끌림. 끄는 항목은 손가락을 따라 움직이고, 나머지는 부드럽게 비켜섬. 놓으면 제자리로 안착한 뒤 순서를 저장
         if (ruleDragging || e.button > 0) return;
