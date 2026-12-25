@@ -1,6 +1,6 @@
-// Ghostpen v1.0.1 - SillyTavern 대필 확장 (버전을 올릴 때 이 주석과 아래 VERSION 두 곳을 같이 고칠 것)
+// Ghostpen v1.0.2 - SillyTavern 대필 확장 (버전을 올릴 때 이 주석과 아래 VERSION 두 곳을 같이 고칠 것)
 const MODULE = 'ghostpen';
-const VERSION = '1.0.1';
+const VERSION = '1.0.2';
 const RULES_TITLE = '대필 설정'; // 이름을 바꾸려면 여기만 고치면 됨
 // 레이아웃을 추가할 때 고칠 곳: 여기 / buildBar의 레이아웃 분기와 클래스 지우기 / 설정 화면의 레이아웃 버튼 목록 / style.css의 #send_form.gpen-<값> 규칙
 const LAYOUTS = ['row', 'custom', 'ded1', 'ded2']; // ded1 = 전용1(비행기 윗줄), ded2 = 전용2(비행기 아랫줄). 목록에 없는 값은 'row'로 처리
@@ -73,6 +73,8 @@ const save = () => ctx().saveSettingsDebounced();
 const isRevMsgOn = st => st.reviseMsg === 'on' || st.reviseMsg === true; // 예전에 true로 저장한 설정도 켜진 것으로 봄
 const activeTexts = list => (Array.isArray(list) ? list : []).filter(i => i && i.on && String(i.text || '').trim()).map(i => String(i.text).trim());
 const matchPreset = st => Object.entries(LENGTH_PRESETS).find(([, [a, b]]) => a === st.minChars && b === st.maxChars)?.[0];
+const LEN_LABEL = { short: '짧게', normal: '보통', long: '길게' }; // 분량 버튼(짧게/보통/길게)과 같은 이름
+const lengthLabel = st => `${LEN_LABEL[matchPreset(st)] || '직접 설정'} (${Number(st.minChars) || 0}~${Number(st.maxChars) || 0}자)`; // 기록용 분량 표시
 
 /* 프롬프트 */
 const priorityLine = (punct, banned) => ['[Request]', '[Rules]', ...(banned ? ['[Banned words]'] : []), '[Output language]', ...(punct ? ['[Punctuation]'] : []), '[Description]', '[Point of view]', '[Intensity]', '[Length]'].join(' -> ');
@@ -283,13 +285,16 @@ function composeRequest(once, standing) {
     return once ? `${STANDING_HEAD}\n${list}\n\n${ONCE_HEAD}\n${once}` : `${STANDING_HEAD}\n${list}`;
 }
 
+const recentChatText = (c, st) => { // buildMessages가 붙이는 최근 채팅 문자열 (문자열은 그대로, 글자수 측정에도 같은 식을 씀)
+    const recentN = Math.max(0, Number(st.recent) || 0); // 0이면 채팅을 보내지 않음 (slice(-0)은 전체를 가져오므로 따로 처리)
+    return (c.chat || []).filter(m => !m.is_system && m.mes).slice(recentN ? -recentN : Infinity)
+        .map(m => `${m.name}: ${m.mes}`).join('\n\n');
+};
 function buildMessages(input, mode, st, request = '', subInput = null, loreText = '') {
     const c = ctx();
     const ch = (c.characterId !== undefined && c.characters) ? c.characters[c.characterId] : null;
     const persona = c.powerUserSettings?.persona_description || '';
-    const recentN = Math.max(0, Number(st.recent) || 0); // 0이면 채팅을 보내지 않음 (slice(-0)은 전체를 가져오므로 따로 처리)
-    const recent = (c.chat || []).filter(m => !m.is_system && m.mes).slice(recentN ? -recentN : Infinity)
-        .map(m => `${m.name}: ${m.mes}`).join('\n\n');
+    const recent = recentChatText(c, st);
     const sub = t => c.substituteParams ? c.substituteParams(t) : t;
     const draftText = subInput !== null ? subInput : sub(input);
     const hasInput = !!draftText.trim();
@@ -375,18 +380,21 @@ const WARN_NOTE = {
 // 정상·경고·오류·취소가 모두 같은 틀과 같은 순서를 씀. 값이 없으면 칸을 지우지 않고 '해당 없음'으로 표시
 function formatLog(l) {
     if (l.v !== 2) return formatLogOld(l);
-    const row = (k, v) => ` ${k}: ${v === undefined || v === null || v === '' ? NA : v}`;
-    const out = [`[${HEAD[l.level] || '오류'}] ${l.title}  (${l.time})`];
+    const val = v => (v === undefined || v === null || v === '' ? NA : v);
+    const row = (k, v) => `- ${k}: ${val(v)}`;
+    const out = [`[${HEAD[l.level] || '오류'}] ${l.title} (${l.time})`];
     if (l.note) out.push(`※ ${l.note}`);
-    out.push('', '■ 결과', row('종료 상태', l.endStatus), row('종료 사유 (원본)', l.finish), row('결과 글자수', l.chars), row('대필 소요 시간', l.timeText),
-        row('토큰', l.tokens), row('오류 내용', l.error), row('취소 경로', l.cancelBy));
-    out.push('', '■ 진단', row('확인된 사실', l.fact), row('추정 (확정 아님)', l.guess), row('대사 검사', l.quote));
-    for (const [k, label] of [['inject', '주입 경로'], ['trigger', '생성 시작'], ['prompt', '프롬프트 확인'], ['chat', '채팅 변화']]) if (l[k]) out.push(row(label, l[k])); // 캐릭터 모드에서만 채워짐
-    if (l.shape) out.push(row('응답 구조', l.shape));
-    out.push('', '■ 요청', row('시점 / 강도', l.modeText), row('원문', l.inputText), row('요청 대상', l.source), row('API / 모델', l.apiModel),
-        row('요청 정보', l.request), row('최대 출력 토큰 / 시간 제한', l.limits));
-    if (l.instruction !== undefined) out.push(row('수정 지시', l.instruction)); // 응답 수정 기록에만 채워짐
-    out.push('', `■ 진행: ${l.steps || NA}`, `■ 환경: ${l.env || NA}`);
+    out.push('', '▸ 결과', row('종료 사유', l.finish), row('결과 글자수', l.chars), row('소요 시간', l.timeText),
+        row('토큰', l.tokens), row('오류 내용', l.error), row('취소 원인', l.cancelBy));
+    out.push('', '▸ 진단', row('특이사항', l.fact), row('추정 원인', l.guess), row('원문 대사 유지', l.quote),
+        row('지시 전달 방식', l.inject), row('응답 시작 방식', l.trigger), row('지시 포함 확인', l.prompt),
+        row('채팅 추가 확인', l.chat), row('응답 형식', l.shape));
+    out.push('', '▸ 요청', row('시점 / 강도 / 분량', l.modeText), row('최근 채팅', l.recentText), row('문장 부호', l.punctText),
+        row('참고 자료', l.refText), row('규칙', l.ruleText), row('입력', l.inputText),
+        row('연결 대상', l.source), row('API / 모델', l.apiModel), row('보낸 글자수', l.request),
+        row('상한', l.limits), row('수정 지시', l.instruction));
+    out.push('', '▸ 진행', `- ${val(l.steps)}`);
+    out.push('', '▸ 환경', `- ${val(l.env)}`);
     return out.join('\n');
 }
 function formatLogOld(l) {
@@ -588,11 +596,20 @@ async function runGhostpen(mode) {
     let model = conn.profile?.model || currentModel();
     // 기록 틀에 채울 값 (공통 틀은 formatLog 참고. 비어 있으면 '해당 없음'으로 표시됨)
     const nBan = activeTexts(st.banned).length, nStd = activeTexts(st.standing).length; // 기록에 쓸 켜진 금지어·상시 요청 개수
+    const recentN = Math.max(0, Number(st.recent) || 0);
+    const chRef = (c.characterId !== undefined && c.characters) ? c.characters[c.characterId] : null;
+    const sheetChars = st.sheetRef !== 'off' ? (chRef?.description || '').length + (c.powerUserSettings?.persona_description || '').length : 0; // 실제로 들어간 캐릭터 설명 + 페르소나 글자수
+    const sheetText = `시트 ${st.sheetRef === 'off' ? '끔' : `켬 (${sheetChars}자)`}`;
+    const loreTextOf = lore => st.loreRef === 'off' ? '끔' : lore?.note?.includes('미지원') ? '미지원' : lore?.note?.includes('조회 실패') ? '조회 실패' : `켬 (${(lore?.text || '').length}자)`; // 로어북 조회 결과를 기록에 반영
     const rec = {
-        modeText: `${mode === 'unified' ? `${MODE.unified.label} (${MODE[pick].label})` : MODE[mode].label} / ${INT_LABEL[st.intensity]}${st.punct === 'on' ? ' / 문장 부호 보정 켬' : ''}${st.sheetRef === 'off' ? ' / 시트 끔' : ''}${nBan ? ` / 금지어 ${nBan}개` : ''}${nStd ? ` / 상시 요청 ${nStd}개` : ''}`,
+        modeText: `${mode === 'unified' ? `${MODE.unified.label} (${MODE[pick].label})` : MODE[mode].label} / ${INT_LABEL[st.intensity]} / ${lengthLabel(st)}`,
+        recentText: `${recentN}개`,
+        punctText: st.punct === 'on' ? '켬' : '끔',
+        refText: `${sheetText} / 로어북 ${st.loreRef === 'off' ? '끔' : '켬'}`,
+        ruleText: `금지어 ${nBan}개 / 상시 요청 ${nStd}개 / 상시 수정 ${NA}`,
         inputText: `${input.length}자 / 요청 줄 ${request ? '있음' : '없음'}`,
         source: conn.kind === 'profile' ? `프로필: ${conn.profile?.name || '찾을 수 없음'}` : '선택 안 함 (지금 사용 중인 연결과 프리셋 그대로)',
-        limits: `${maxTokens} / ${Math.max(10, st.timeoutSec)}초`,
+        limits: `토큰 ${maxTokens} / 시간 ${Math.max(10, st.timeoutSec)}초`,
         env: envText(),
     };
     let stage = '준비', p = null, tApi0 = 0, tApi1 = 0;
@@ -638,9 +655,10 @@ async function runGhostpen(mode) {
         if (conn.missing) throw fail('선택한 연결 프로필을 찾을 수 없어요. 프로필이 삭제됐을 수 있어요. 설정에서 다시 고르거나 "선택 안 함"으로 바꿔 주세요.', '연결 프로필 없음');
         go('요청 구성');
         const lore = await getLoreText(c, st, rawText);
-        if (lore.note) rec.modeText += lore.note;
+        rec.refText = `${sheetText} / 로어북 ${loreTextOf(lore)}`;
         const subInput = c.substituteParams ? c.substituteParams(input) : input;
         const messages = buildMessages(input, pick, st, request, subInput, lore.text);
+        rec.recentText = `${recentN}개 (${recentChatText(c, st).length}자)`;
         rec.request = `메시지 ${messages.length}개 / 시스템 ${messages[0].content.length}자 / 사용자 ${messages[1].content.length}자`;
 
         let res;
@@ -677,7 +695,7 @@ async function runGhostpen(mode) {
                 ? '응답이 비어 있어요. 출력 토큰 상한에 걸렸을 수 있어요. 추론 모델은 생각에도 토큰을 쓰니 생성 옵션에서 최대 출력 토큰을 늘려 보세요.'
                 : '응답이 비어 있어요.', '응답 비어 있음');
         }
-        rec.chars = `${out.length}자 (권장 ${minC}~${maxC}자)`;
+        rec.chars = `${out.length}자`;
 
         // 결과는 항상 입력창에 넣고, 확인된 사실과 추정을 나눠 기록
         go('결과 검증');
@@ -880,7 +898,8 @@ function putSys(level, title, o = {}) {
     try { addLog({ v: 2, level, title, endStatus: title, apiModel: diagApi(), env: envText(), ...o }); } catch { /* 기록이 실패해도 본 기능에는 영향 없음 */ }
 }
 const charBase = (mode, draftChars) => ({ // 캐릭터 모드는 SillyTavern이 응답을 만들어서 확장이 볼 수 없는 칸이 많음
-    modeText: `${mode === 'unified' ? '올인원 (캐릭터)' : '캐릭터'} / 해당 없음 (고펜 강도를 쓰지 않아요)`,
+    modeText: `${mode === 'unified' ? '올인원 (캐릭터)' : '캐릭터'} / 해당 없음 / 해당 없음`,
+    recentText: NA, punctText: NA, refText: NA, ruleText: NA,
     inputText: draftChars ? `${draftChars}자 (방향 지시로 전달)` : '0자 (빈 초안: 캐릭터 시점 안내문 사용)',
     source: '지금 사용 중인 연결 (SillyTavern이 응답을 생성)',
     request: '해당 없음 (SillyTavern이 프롬프트를 구성)',
@@ -1018,19 +1037,19 @@ async function runCharacter(mode) {
 
 /* 응답 수정: 마지막 AI 응답을 지시대로 고쳐 쓴 새 스와이프를 SillyTavern이 직접 만들게 한다 (메인 연결·기본 컨텍스트).
    입력창·원문 복원(lastOriginal)·기억한 // 줄(keptReq)은 건드리지 않고, 진행 상태(run)·주입(setDirection)·종료 정리(endCharacter)·진단 기록만 캐릭터 모드와 같이 쓴다. */
-const REVISE_MARK = '[응답 수정 지시]'; // 진단이 프롬프트에서 찾는 머리말
+const REVISE_MARK = '[Response revision instructions]'; // 진단이 프롬프트에서 찾는 머리말
 const REVISE_HEAD = [
     REVISE_MARK,
-    '아래 <response_to_revise>는 {{char}}가 쓴 응답입니다. <revision_request>를 반영해 이 응답을 다시 쓰세요. 수정 대상은 이 응답뿐입니다.',
+    'The <response_to_revise> below is a response written by {{char}}. Rewrite it to reflect <revision_request>. Only this response is being revised.',
     '',
-    '1. 수정 요청의 의도를 가장 잘 구현하는 방향으로 다시 쓰세요. 요청이 닿는 범위에서는 원문의 형태(서술·대사 구분, 문단 구성)에 얽매이지 말고 요청의 의도를 기준으로 삼으세요.',
-    '2. 요청이 짧거나 열려 있으면 앞뒤 맥락과 인물·상황에 가장 어울리는 방향으로 풀어 반영하세요.',
-    '3. 바뀐 내용에 맞춰 이어지는 대화·반응·행동·흐름·장면을 함께 조정하고, 어긋나는 부분은 자연스럽게 고치세요. 장면·분위기 변경 요청은 응답 전체에 반영하되, 응답이 끝난 뒤의 다음 전개는 새로 쓰지 마세요.',
-    '4. 요청이 닿지 않는 설정·관계·사건의 큰 틀은 유지하세요.',
-    '5. 응답에 등장하는 모든 인물의 성격·말투와 세계관, 기존 맥락을 따르세요. 요청과 충돌하면 요청을 따르세요.',
-    '6. 요청이 바꾸라고 하지 않는 한 원문의 언어·문체·시점·서식(마크다운, 대사 따옴표)을 유지하세요. 새로 쓰는 대사도 같은 서식을 따르고, 분량은 수정 의도에 맞게 정하세요.',
-    '7. 요청 문구를 본문에 그대로 옮기지 마세요. 특정 문장을 넣으라는 요청은 예외입니다.',
-    '8. 수정된 본문만 출력하세요. 설명·머리말·맺음말·수정 내역 없이, 본문 전체를 새 따옴표나 코드 블록으로 감싸지 마세요.',
+    '1. Rewrite in the way that best fulfills the intent of the revision request. Within the scope of the request, prioritize its intent rather than being bound by the original form (narration/dialogue split, paragraph structure).',
+    '2. If the request is short or open-ended, expand it in the way that best fits the surrounding context, characters, and situation.',
+    '3. Adjust any following dialogue, reactions, actions, flow, and scene details to match what changed, fixing inconsistencies naturally. Apply scene or mood changes across the whole response, but do not write new events past the end of the response.',
+    '4. Keep the broader settings, relationships, and events that the request does not touch.',
+    '5. Follow the personality and speech style of every character in the response, the world-building, and the existing context. If the request conflicts with them, follow the request.',
+    '6. Unless the request asks to change them, keep the original language, writing style, point of view, and formatting (markdown, quotation marks). Follow the same formatting for newly written dialogue, and match the length to the intent of the revision.',
+    '7. Do not copy the request wording verbatim into the body, unless the request specifically asks to include a given line.',
+    '8. Output only the revised body. No explanations, preambles, closings, or change notes, and do not wrap the whole body in new quotes or code blocks.',
 ].join('\n');
 // 매크로({{char}} 등)는 안내문과 사용자가 쓴 지시에만 풀고, 수정 대상 본문은 풀지 않고 그대로 넣는다 (본문 안의 {{...}}가 바뀌지 않게)
 const reviseText = (sub, original, request) => `${sub(REVISE_HEAD)}\n\n<response_to_revise>\n${original}\n</response_to_revise>\n\n<revision_request>\n${sub(request)}\n</revision_request>`;
@@ -1038,9 +1057,14 @@ const gpSleep = ms => new Promise(r => setTimeout(r, ms));
 const swipeIdOf = m => Number.isInteger(m?.swipe_id) ? m.swipe_id : 0;
 const swipeCountOf = m => Array.isArray(m?.swipes) ? m.swipes.length : 1;
 
+const reviseMeta = n => ({ // 응답 수정 기록의 요청 칸 (금지어·상시 요청은 쓰지 않고 상시 수정만 씀)
+    modeText: '응답 수정 / 해당 없음 / 해당 없음',
+    recentText: NA, punctText: NA, refText: NA,
+    ruleText: `금지어 ${NA} / 상시 요청 ${NA} / 상시 수정 ${n}개`,
+});
 const reviseBase = rv => ({ // 응답 수정 기록의 공통 칸 (SillyTavern이 응답을 만들어서 확장이 볼 수 없는 칸이 많음)
     kind: 'revise',
-    modeText: '응답 수정 / 해당 없음 (고펜 강도를 쓰지 않아요)',
+    ...reviseMeta(rv.revStandCount || 0),
     inputText: `수정 대상 ${rv.targetChars}자 (마지막 AI 메시지 ${rv.idx}번, 스와이프 ${rv.swipeId + 1}/${rv.swipesBefore}번째를 보던 중)`,
     instruction: rv.instruction,
     source: '지금 사용 중인 연결 (SillyTavern이 스와이프로 생성)',
@@ -1091,7 +1115,7 @@ async function triggerSwipe(id) { // 마지막 스와이프로 옮긴 뒤, 오�
 
 function logReviseFail(reason, instr, tgt) { // 시작 전에 막힌 경우 (채팅은 바뀌지 않음)
     putSys('fail', reason, {
-        kind: 'revise', modeText: '응답 수정 / 해당 없음 (고펜 강도를 쓰지 않아요)',
+        kind: 'revise', ...reviseMeta(activeTexts(S().revStanding).length),
         inputText: tgt?.text ? `수정 대상 ${tgt.text.length}자` : '확인 불가', instruction: instr.slice(0, 1000),
         note: '응답 수정을 시작하지 못했어요. 채팅은 바뀌지 않았어요.',
         finish: '해당 없음 (응답 생성 시작 전에 막힘)', tokens: '해당 없음 (응답 생성 시작 전에 막힘)',
@@ -1102,7 +1126,7 @@ function logReviseFail(reason, instr, tgt) { // 시작 전에 막힌 경우 (채
 // 수정 시작. 성공하면 '' (생성이 시작된 것까지 확인), 실패하면 사유 문자열 (팝업 테두리를 빨갛게 하고 기록에 남김)
 async function startRevise(instr, tgt) {
     const id = ++runCounter;
-    const rv = { idx: tgt.idx, swipeId: tgt.swipeId, swipesBefore: tgt.swipeCount, targetChars: tgt.text.length, instruction: instr.slice(0, 1000) };
+    const rv = { idx: tgt.idx, swipeId: tgt.swipeId, swipesBefore: tgt.swipeCount, targetChars: tgt.text.length, instruction: instr.slice(0, 1000), revStandCount: activeTexts(S().revStanding).length }; // 켜진 상시 수정 개수도 기록에 남김
     run = { id, mode: 'revise', char: true, revise: true, cancelled: false }; // char: true → 방향 지시(//) 재주입이 건너뛰고, 종료 때 endCharacter가 정리함
     run.revChar = reviseCharName(); // 통통 문구에 쓸 캐릭터 이름 (시작할 때 한 번만 구함)
     setBusy('revise', true);
@@ -1544,9 +1568,9 @@ function syncLengthUI(root) {
 
 /* 대필 설정: 금지어·상시 요청 목록 (항목 = { id, text, on }) */
 const RULE_LISTS = {
-    banned: { placeholder: '쉼표(,)로 구분하여 입력' }, // 입력칸 예시 문구 (금지어는 쉼표로 여러 개를 한 번에 넣을 수 있음)
-    standing: { placeholder: '예: 고스트를 사랑한다고 말해' },
-    revStanding: { placeholder: '예: 고스트가 사랑한다고 말했다.' },
+    banned: { placeholder: '·˚ ༘ ✧ ─── ✎ ─── ✧ ༘ ˚·' }, // 입력칸 예시 문구 (금지어는 쉼표로 여러 개를 한 번에 넣을 수 있음)
+    standing: { placeholder: '고스트를 사랑한다고 말해' },
+    revStanding: { placeholder: '고스트가 사랑한다고 말했다.' },
 };
 let ruleDragging = false; // 항목을 끄는 중이면 true (끄는 동안 다른 끌기·다시 그리기를 막음)
 const newItemId = () => 'i' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -1639,7 +1663,7 @@ function renderPanel(root) {
             <summary>생성 옵션</summary>
             <div class="gpen-field"><label>연결 프로필</label>
               <select class="text_pole" data-k="profileId">${opt('', '선택 안 함', st.profileId)}${profiles.map(p => opt(p.id, p.name, st.profileId)).join('')}</select></div>
-            <div class="gpen-toggle-row"><span>캐릭터·유저 시트 참고</span><label class="gpen-switch"><input type="checkbox" data-toggle="sheetRef" ${st.sheetRef !== 'off' ? 'checked' : ''} aria-label="캐릭터·유저 시트 참고"><span class="gpen-slider"></span></label></div>
+            <div class="gpen-toggle-row"><span>캐릭터·페르소나 시트 참고</span><label class="gpen-switch"><input type="checkbox" data-toggle="sheetRef" ${st.sheetRef !== 'off' ? 'checked' : ''} aria-label="캐릭터·페르소나 시트 참고"><span class="gpen-slider"></span></label></div>
             <div class="gpen-toggle-row"><span>로어북 참고</span><label class="gpen-switch"><input type="checkbox" data-toggle="loreRef" ${st.loreRef !== 'off' ? 'checked' : ''} aria-label="로어북 참고"><span class="gpen-slider"></span></label></div>
             <div class="gpen-field"><label>참고 채팅 수</label>${step('recent', 0, 20, 1, st.recent)}</div>
             <div class="gpen-field"><label>시간 제한 (초)</label>${step('timeoutSec', 10, 600, 10, st.timeoutSec)}</div>
