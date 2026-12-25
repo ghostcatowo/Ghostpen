@@ -1568,7 +1568,7 @@ function syncLengthUI(root) {
 
 /* 대필 설정: 금지어·상시 요청 목록 (항목 = { id, text, on }) */
 const RULE_LISTS = {
-    banned: { placeholder: '·˚ ༘ ✧ ─── ✎ ─── ✧ ༘ ˚·' }, // 입력칸 예시 문구 (금지어는 쉼표로 여러 개를 한 번에 넣을 수 있음)
+    banned: { placeholder: '·˚ ✧ ─── ✎ ─── ✧ ˚·' }, // 입력칸 예시 문구 (금지어는 쉼표로 여러 개를 한 번에 넣을 수 있음)
     standing: { placeholder: '고스트를 사랑한다고 말해' },
     revStanding: { placeholder: '고스트가 사랑한다고 말했다.' },
 };
@@ -1576,7 +1576,7 @@ let ruleDragging = false; // 항목을 끄는 중이면 true (끄는 동안 다�
 const newItemId = () => 'i' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 function ruleItemsHtml(key) {
     const arr = S()[key];
-    const clip = key === 'banned' ? '' : ' gpen-clip'; // 상시 요청·상시 수정은 기본 1줄 말줄임, 글자를 탭하면 펼침
+    const clip = ' gpen-clip'; // 금지어·상시 요청·상시 수정 모두 기본 1줄 말줄임, 글자를 탭하면 펼침
     return arr.map(it => `<div class="gpen-item ${it.on ? '' : 'gpen-item-off'}" data-id="${esc(it.id)}"><span class="gpen-handle" title="끌어서 순서 바꾸기"><i class="fa-solid fa-grip-vertical"></i></span><span class="gpen-item-text${clip}">${esc(it.text)}</span><button type="button" class="gpen-switch ${it.on ? 'gpen-on' : ''}" data-itog role="switch" aria-checked="${it.on ? 'true' : 'false'}" title="켜기/끄기"></button><button type="button" class="gpen-iconbtn gpen-item-del" data-idel title="삭제"><i class="fa-solid fa-trash"></i></button></div>`).join(''); // 비어 있으면 아무것도 안 보임
 }
 function ruleListHtml(key) {
